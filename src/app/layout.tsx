@@ -19,6 +19,13 @@ export const metadata: Metadata = {
   },
   description:
     "Piattaforma italiana per gestire affitti brevi, compliance, ospiti, pulizie e prenotazioni dirette.",
+  manifest: "/manifest.json",
+  themeColor: "#4f46e5",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "Ospite Facile",
+  },
 };
 
 export default function RootLayout({
@@ -33,6 +40,17 @@ export default function RootLayout({
     >
       <body className="flex min-h-full flex-col bg-white text-slate-900">
         {children}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `
+              if ('serviceWorker' in navigator) {
+                window.addEventListener('load', () => {
+                  navigator.serviceWorker.register('/sw.js').catch(() => {});
+                });
+              }
+            `,
+          }}
+        />
       </body>
     </html>
   );
