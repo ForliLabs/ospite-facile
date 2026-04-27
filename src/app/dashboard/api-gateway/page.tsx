@@ -1,0 +1,322 @@
+"use client";
+
+import { useState, useEffect, useCallback } from "react";
+import { ALL_PERMISSIONS, WEBHOOK_EVENT_DESCRIPTIONS, type ApiPermission, type WebhookEventType } from "@/lib/api-gateway";
+
+interface ApiKeyDisplay {
+  id: string;
+  name: string;
+  prefix: string;
+  permissions: ApiPermission[];
+  rateLimit: number;
+  isActive: boolean;
+  lastUsedAt?: string;
+  createdAt: string;
+}
+
+interface WebhookDisplay {
+  id: string;
+  url: string;
+  events: WebhookEventType[];
+  isActive: boolean;
+  failureCount: number;
+  lastDeliveredAt?: string;
+  secret: string;
+}
+
+export default function ApiGatewayPage() {
+  const [keys, setKeys] = useState<ApiKeyDisplay[]>([]);
+  const [webhooks, setWebhooks] = useState<WebhookDisplay[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [showNewKey, setShowNewKey] = useState(false);
+  const [showNewWebhook, setShowNewWebhook] = useState(false);
+  const [newKeyName, setNewKeyName] = useState("");
+  const [newKeyPerms, setNewKeyPerms] = useState<ApiPermission[]>([]);
+  const [newWebhookUrl, setNewWebhookUrl] = useState("");
+  const [newWebhookEvents, setNewWebhookEvents] = useState<WebhookEventType[]>([]);
+  const [newKeyValue, setNewKeyValue] = useState<string | null>(null);
+
+  const fetchData = useCallback(async () => {
+    try {
+      const [keysRes, webhooksRes] = await Promise.all([
+        fetch("/api/v1/keys"),
+        fetch("/api/v1/webhooks"),
+      ]);
+      if (keysRes.ok) setKeys(await keysRes.json());
+      if (webhooksRes.ok) setWebhooks(await webhooksRes.json());
+    } catch {
+      // ignore
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { fetchData(); }, [fetchData]);
+
+  const createKey = async () => {
+    if (!newKeyName) return;
+    const res = await fetch("/api/v1/keys", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: newKeyName, permissions: newKeyPerms }),
+    });
+    if (res.ok) {
+      const key = await res.json();
+      setNewKeyValue(key.key);
+      setNewKeyName("");
+      setNewKeyPerms([]);
+      fetchData();
+    }
+  };
+
+  const revokeKey = async (keyId: string) => {
+    await fetch("/api/v1/keys", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ keyId }),
+    });
+    fetchData();
+  };
+
+  const createWebhook = async () => {
+    if (!newWebhookUrl || !newWebhookEvents.length) return;
+    await fetch("/api/v1/webhooks", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url: newWebhookUrl, events: newWebhookEvents }),
+    });
+    setNewWebhookUrl("");
+    setNewWebhookEvents([]);
+    setShowNewWebhook(false);
+    fetchData();
+  };
+
+  const removeWebhook = async (webhookId: string) => {
+    await fetch("/api/v1/webhooks", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ webhookId }),
+    });
+    fetchData();
+  };
+
+  if (loading) {
+    return (
+      <div className="p-6">
+        <div className="animate-pulse space-y-4">
+          <div className="h-8 bg-gray-200 rounded w-1/3" />
+          <div className="h-32 bg-gray-200 rounded" />
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="p-6 space-y-8">
+      <div>
+        <h1 className="text-2xl font-bold text-gray-900">🔑 API Gateway</h1>
+        <p className="text-gray-600 mt-1">
+          Gestisci API keys, webhook e documentazione OpenAPI
+        </p>
+        <a
+          href="/api/v1/openapi"
+          target="_blank"
+          className="text-sm text-indigo-600 hover:text-indigo-800 mt-1 inline-block"
+        >
+          📄 Documentazione OpenAPI →
+        </a>
+      </div>
+
+      {/* API Keys */}
+      <div>
+        <div className="flex items-center justify-between mb-4">
+          <h2 className="text-lg font-semibold">API Keys</h2>
+          <button
+            onClick={() => setShowNewKey(!showNewKey)}
+            className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700"
+          >
+            + Nuova API Key
+          </button>
+        </div>
+
+        {/* New Key Warning */}
+        {newKeyValue && (
+          <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4 mb-4">
+            <p className="text-sm font-medium text-yellow-800 mb-1">⚠️ Copia la chiave — non verrà mostrata di nuovo</p>
+            <code className="block bg-yellow-100 p-2 rounded text-xs font-mono break-all">{newKeyValue}</code>
+            <button
+              onClick={() => setNewKeyValue(null)}
+              className="mt-2 text-xs text-yellow-700 hover:text-yellow-900"
+            >
+              Ho copiato, chiudi
+            </button>
+          </div>
+        )}
+
+        {showNewKey && (
+          <div className="bg-white rounded-lg border p-4 mb-4 shadow-sm">
+            <div className="space-y-3">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Nome</label>
+                <input
+                  type="text"
+                  value={newKeyName}
+                  onChange={(e) => setNewKeyName(e.target.value)}
+                  placeholder="Es. Integrazione Zapier"
+                  className="w-full rounded-lg border px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Permessi</label>
+                <div className="grid grid-cols-2 gap-2">
+                  {ALL_PERMISSIONS.map(p => (
+                    <label key={p.value} className="flex items-center gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={newKeyPerms.includes(p.value)}
+                        onChange={(e) => {
+                          if (e.target.checked) setNewKeyPerms(prev => [...prev, p.value]);
+                          else setNewKeyPerms(prev => prev.filter(x => x !== p.value));
+                        }}
+                        className="rounded"
+                      />
+                      {p.label}
+                    </label>
+                  ))}
+                </div>
+              </div>
+              <button
+                onClick={createKey}
+                className="px-4 py-2 bg-green-600 text-white rounded-lg text-sm hover:bg-green-700"
+              >
+                Crea API Key
+              </button>
+            </div>
+          </div>
+        )}
+
+        {keys.length === 0 ? (
+          <p className="text-gray-500 text-sm">Nessuna API key creata</p>
+        ) : (
+          <div className="space-y-2">
+            {keys.map((key) => (
+              <div key={key.id} className="bg-white rounded-lg border p-4 flex items-center justify-between">
+                <div>
+                  <p className="font-medium text-sm">{key.name}</p>
+                  <p className="text-xs text-gray-500 font-mono">{key.prefix}...</p>
+                  <p className="text-xs text-gray-400">
+                    {key.permissions.length} permessi • {key.rateLimit} req/min
+                    {key.lastUsedAt && ` • Ultimo uso: ${new Date(key.lastUsedAt).toLocaleDateString("it-IT")}`}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className={`px-2 py-0.5 rounded-full text-xs ${
+                    key.isActive ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700"
+                  }`}>
+                    {key.isActive ? "Attiva" : "Revocata"}
+                  </span>
+                  {key.isActive && (
+                    <button
+                      onClick={() => revokeKey(key.id)}
+                      className="text-xs text-red-600 hover:text-red-800"
+                    >
+                      Revoca
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Webhooks */}
+      <div>
+        <div className="flex items-center justify-between mb-4">
+          <h2 className="text-lg font-semibold">Webhook</h2>
+          <button
+            onClick={() => setShowNewWebhook(!showNewWebhook)}
+            className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700"
+          >
+            + Nuovo Webhook
+          </button>
+        </div>
+
+        {showNewWebhook && (
+          <div className="bg-white rounded-lg border p-4 mb-4 shadow-sm">
+            <div className="space-y-3">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">URL Endpoint</label>
+                <input
+                  type="url"
+                  value={newWebhookUrl}
+                  onChange={(e) => setNewWebhookUrl(e.target.value)}
+                  placeholder="https://tuo-server.com/webhook"
+                  className="w-full rounded-lg border px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Eventi</label>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                  {(Object.entries(WEBHOOK_EVENT_DESCRIPTIONS) as [WebhookEventType, string][]).map(([event, desc]) => (
+                    <label key={event} className="flex items-center gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={newWebhookEvents.includes(event)}
+                        onChange={(e) => {
+                          if (e.target.checked) setNewWebhookEvents(prev => [...prev, event]);
+                          else setNewWebhookEvents(prev => prev.filter(x => x !== event));
+                        }}
+                        className="rounded"
+                      />
+                      {desc}
+                    </label>
+                  ))}
+                </div>
+              </div>
+              <button
+                onClick={createWebhook}
+                className="px-4 py-2 bg-green-600 text-white rounded-lg text-sm hover:bg-green-700"
+              >
+                Crea Webhook
+              </button>
+            </div>
+          </div>
+        )}
+
+        {webhooks.length === 0 ? (
+          <p className="text-gray-500 text-sm">Nessun webhook configurato</p>
+        ) : (
+          <div className="space-y-2">
+            {webhooks.map((wh) => (
+              <div key={wh.id} className="bg-white rounded-lg border p-4">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="font-mono text-sm">{wh.url}</p>
+                    <p className="text-xs text-gray-500 mt-1">
+                      {wh.events.length} eventi • Errori: {wh.failureCount}
+                      {wh.lastDeliveredAt && ` • Ultimo invio: ${new Date(wh.lastDeliveredAt).toLocaleString("it-IT")}`}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className={`px-2 py-0.5 rounded-full text-xs ${
+                      wh.isActive ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700"
+                    }`}>
+                      {wh.isActive ? "Attivo" : "Disattivato"}
+                    </span>
+                    <button
+                      onClick={() => removeWebhook(wh.id)}
+                      className="text-xs text-red-600 hover:text-red-800"
+                    >
+                      Elimina
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,67 @@
+import { getSession } from "@/lib/auth";
+import {
+  createWebhookSubscription,
+  getUserWebhooks,
+  deleteWebhook,
+  getWebhookDeliveries,
+  type WebhookEventType,
+} from "@/lib/api-gateway";
+
+export async function GET(request: Request) {
+  try {
+    const session = await getSession();
+    if (!session) {
+      return Response.json({ error: "Non autenticato" }, { status: 401 });
+    }
+
+    const { searchParams } = new URL(request.url);
+    const webhookId = searchParams.get("webhookId");
+
+    if (webhookId) {
+      const deliveries = getWebhookDeliveries(webhookId);
+      return Response.json({ deliveries });
+    }
+
+    return Response.json(getUserWebhooks(session.userId));
+  } catch {
+    return Response.json({ error: "Errore interno" }, { status: 500 });
+  }
+}
+
+export async function POST(request: Request) {
+  try {
+    const session = await getSession();
+    if (!session) {
+      return Response.json({ error: "Non autenticato" }, { status: 401 });
+    }
+
+    const { url, events } = await request.json() as {
+      url: string;
+      events: WebhookEventType[];
+    };
+
+    if (!url || !events?.length) {
+      return Response.json({ error: "url e events sono obbligatori" }, { status: 400 });
+    }
+
+    const webhook = createWebhookSubscription(session.userId, url, events);
+    return Response.json(webhook, { status: 201 });
+  } catch {
+    return Response.json({ error: "Errore interno" }, { status: 500 });
+  }
+}
+
+export async function DELETE(request: Request) {
+  try {
+    const session = await getSession();
+    if (!session) {
+      return Response.json({ error: "Non autenticato" }, { status: 401 });
+    }
+
+    const { webhookId } = await request.json();
+    const success = deleteWebhook(webhookId, session.userId);
+    return Response.json({ success });
+  } catch {
+    return Response.json({ error: "Errore interno" }, { status: 500 });
+  }
+}
