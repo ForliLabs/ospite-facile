@@ -1,23 +1,30 @@
 import { DashboardShell } from "@/components/dashboard";
 import {
   BarChart3,
+  Bell,
   Bot,
   Building2,
   Calculator,
   CalendarDays,
   ClipboardList,
+  Cog,
   CreditCard,
   FileText,
   Globe,
   Globe2,
   Handshake,
   House,
+  Key,
+  Lock,
+  Map,
   MessageCircleMore,
   Package,
+  ScanLine,
   ShieldCheck,
   Sparkles,
   Star,
   TrendingUp,
+  Unplug,
   Users,
   Workflow,
   Wrench,
@@ -128,6 +135,42 @@ const navigationItems = [
     label: "Siti Prenotazione",
     href: "/dashboard/booking-sites",
     icon: <Globe className="h-5 w-5" />,
+  },
+  // --- Iteration 3 Features ---
+  {
+    label: "Integrazioni",
+    href: "/dashboard/integrations",
+    icon: <Unplug className="h-5 w-5" />,
+  },
+  {
+    label: "Job Engine",
+    href: "/dashboard/jobs",
+    icon: <Cog className="h-5 w-5" />,
+  },
+  {
+    label: "Notifiche",
+    href: "/dashboard/notifications",
+    icon: <Bell className="h-5 w-5" />,
+  },
+  {
+    label: "Compliance Regionale",
+    href: "/dashboard/compliance-engine",
+    icon: <Map className="h-5 w-5" />,
+  },
+  {
+    label: "Documenti OCR",
+    href: "/dashboard/documents",
+    icon: <ScanLine className="h-5 w-5" />,
+  },
+  {
+    label: "API Gateway",
+    href: "/dashboard/api-gateway",
+    icon: <Key className="h-5 w-5" />,
+  },
+  {
+    label: "Smart Lock",
+    href: "/dashboard/smart-locks",
+    icon: <Lock className="h-5 w-5" />,
   },
 ];
 
