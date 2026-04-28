@@ -940,3 +940,179 @@ model ComplianceDeadline {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
+
+// ─── Feature 2 (Iter 4): Persistent State Layer ───
+
+model Job {
+  id           String    @id @default(cuid())
+  type         String    // e.g. "alloggiati_filing", "ical_sync", "notification_send"
+  payload      String    @default("{}") // JSON
+  status       String    @default("pending") // pending | processing | completed | failed | dead_letter
+  priority     Int       @default(0)
+  attempts     Int       @default(0)
+  maxAttempts  Int       @default(3)
+  lastError    String?
+  scheduledAt  DateTime?
+  startedAt    DateTime?
+  completedAt  DateTime?
+  nextRunAt    DateTime?
+  cronExpr     String?   // for recurring jobs
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  executions JobExecution[]
+
+  @@index([status, scheduledAt])
+  @@index([type, status])
+}
+
+model JobExecution {
+  id        String   @id @default(cuid())
+  jobId     String
+  attempt   Int
+  status    String   @default("running") // running | success | failed
+  output    String?
+  error     String?
+  duration  Int?     // milliseconds
+  startedAt DateTime @default(now())
+  endedAt   DateTime?
+
+  job Job @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@index([jobId, attempt])
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  type      String    @default("info") // info | warning | error | success | action
+  title     String
+  body      String    @default("")
+  priority  String    @default("normal") // low | normal | high | urgent
+  readAt    DateTime?
+  actionUrl String?
+  metadata  String    @default("{}") // JSON
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, readAt])
+}
+
+model ApiKeyRecord {
+  id          String    @id @default(cuid())
+  userId      String
+  name        String
+  keyHash     String    @unique
+  keyPrefix   String    // first 8 chars for display
+  permissions String    @default("[]") // JSON array of scopes
+  lastUsedAt  DateTime?
+  expiresAt   DateTime?
+  isActive    Boolean   @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@index([keyHash])
+}
+
+model WebhookSubscription {
+  id        String  @id @default(cuid())
+  userId    String
+  url       String
+  events    String  @default("[]") // JSON array of event types
+  secret    String  @default("")
+  isActive  Boolean @default(true)
+  failCount Int     @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  deliveries WebhookDelivery[]
+
+  @@index([userId])
+}
+
+model WebhookDelivery {
+  id              String   @id @default(cuid())
+  subscriptionId  String
+  event           String
+  payload         String   @default("{}") // JSON
+  statusCode      Int?
+  responseBody    String?
+  attempts        Int      @default(1)
+  deliveredAt     DateTime?
+
+  createdAt DateTime @default(now())
+
+  subscription WebhookSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+
+  @@index([subscriptionId, createdAt])
+}
+
+model AccessCode {
+  id           String    @id @default(cuid())
+  propertyId   String
+  bookingId    String?
+  code         String
+  codeType     String    @default("pin") // pin | keycard | bluetooth
+  lockProvider String    @default("nuki") // nuki | ttlock | manual
+  status       String    @default("active") // active | expired | revoked
+  startAt      DateTime
+  endAt        DateTime
+  usedAt       DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  events LockEvent[]
+
+  @@index([propertyId, status])
+  @@index([bookingId])
+}
+
+model LockEvent {
+  id           String   @id @default(cuid())
+  accessCodeId String
+  eventType    String   // unlock | lock | code_created | code_expired | battery_low | error
+  details      String   @default("{}") // JSON
+  timestamp    DateTime @default(now())
+
+  accessCode AccessCode @relation(fields: [accessCodeId], references: [id], onDelete: Cascade)
+
+  @@index([accessCodeId, timestamp])
+}
+
+// ─── Feature 9 (Iter 4): Guest Self-Service Portal ───
+
+model GuestPortalToken {
+  id         String    @id @default(cuid())
+  bookingId  String
+  token      String    @unique
+  expiresAt  DateTime
+  accessedAt DateTime?
+  metadata   String    @default("{}") // JSON
+
+  createdAt DateTime @default(now())
+
+  @@index([token])
+  @@index([bookingId])
+}
+
+// ─── Feature 3 (Iter 4): AI Guest Communication ───
+
+model AiConversationConfig {
+  id             String  @id @default(cuid())
+  propertyId     String  @unique
+  tone           String  @default("professional") // professional | friendly | formal
+  autoReply      Boolean @default(false)
+  confidenceThreshold Float @default(0.85)
+  languages      String  @default("[\"it\",\"en\"]") // JSON array
+  maxAutoRepliesPerDay Int @default(50)
+  systemPrompt   String  @default("")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
