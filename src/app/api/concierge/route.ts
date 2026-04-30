@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { generateConciergeResponse, buildDefaultKnowledgeBase } from "@/lib/ai-concierge";
+import { generateGuestReply, type GuestMessageContext, type PropertyKnowledge } from "@/lib/ai-guest-comms";
 import type { KnowledgeBase } from "@/lib/ai-concierge";
 
 export async function GET(request: Request) {
@@ -55,7 +56,7 @@ export async function POST(request: Request) {
     }
 
     if (action === "message") {
-      const { bookingId, guestMessage, guestEmail, propertyId } = data;
+      const { bookingId, guestMessage, guestEmail, propertyId, useLLM } = data;
 
       if (!bookingId || !guestMessage || !propertyId) {
         return Response.json({ error: "bookingId, guestMessage e propertyId sono obbligatori" }, { status: 400 });
@@ -86,6 +87,72 @@ export async function POST(request: Request) {
         where: { propertyId },
       });
 
+      // Use LLM-powered response if enabled, fall back to keyword matching
+      if (useLLM) {
+        const property = await prisma.property.findUnique({ where: { id: propertyId } });
+        const booking = await prisma.booking.findFirst({ where: { id: bookingId } });
+
+        const prevMessages = await prisma.conciergeMessage.findMany({
+          where: { conversationId: conversation.id },
+          orderBy: { createdAt: "asc" },
+          take: 10,
+        });
+
+        const pkb: PropertyKnowledge = {
+          houseRules: kbRecord?.houseRules ?? "",
+          checkInInstructions: kbRecord?.checkInInstructions ?? "",
+          localRecommendations: kbRecord?.localRecommendations ?? "",
+          amenities: kbRecord?.amenityDetails ?? "",
+          faqPairs: kbRecord ? JSON.parse(kbRecord.faqPairs || "[]") : [],
+        };
+
+        const context: GuestMessageContext = {
+          propertyName: property?.name ?? "Proprietà",
+          guestName: booking?.guestName ?? "Ospite",
+          language: "it",
+          checkInDate: booking?.startDate,
+          checkOutDate: booking?.endDate,
+          knowledgeBase: pkb,
+          conversationHistory: prevMessages.map((m) => ({
+            role: m.role === "guest" ? "user" as const : "assistant" as const,
+            content: m.content,
+          })),
+        };
+
+        const aiResponse = await generateGuestReply(guestMessage, context);
+
+        const aiMessage = await prisma.conciergeMessage.create({
+          data: {
+            conversationId: conversation.id,
+            role: "assistant",
+            content: aiResponse.reply,
+            confidence: aiResponse.confidence,
+            escalated: !aiResponse.shouldAutoSend,
+          },
+        });
+
+        if (!aiResponse.shouldAutoSend) {
+          await prisma.conciergeConversation.update({
+            where: { id: conversation.id },
+            data: { status: "escalated" },
+          });
+        }
+
+        return Response.json({
+          message: aiMessage,
+          response: {
+            content: aiResponse.reply,
+            confidence: aiResponse.confidence,
+            shouldEscalate: !aiResponse.shouldAutoSend,
+            intent: aiResponse.intent,
+            language: aiResponse.language,
+            tokensUsed: aiResponse.tokensUsed,
+            estimatedCost: aiResponse.estimatedCost,
+          },
+        });
+      }
+
+      // Fallback: keyword-based concierge
       const kb: KnowledgeBase = kbRecord
         ? {
             ...kbRecord,
@@ -93,10 +160,8 @@ export async function POST(request: Request) {
           }
         : buildDefaultKnowledgeBase({ name: "", address: "", description: "" });
 
-      // Generate response
       const response = generateConciergeResponse(guestMessage, kb);
 
-      // Save AI response
       const aiMessage = await prisma.conciergeMessage.create({
         data: {
           conversationId: conversation.id,
