@@ -172,6 +172,17 @@ const navigationItems = [
     href: "/dashboard/smart-locks",
     icon: <Lock className="h-5 w-5" />,
   },
+  // --- Iteration 4 Features ---
+  {
+    label: "Analisi Ricavi",
+    href: "/dashboard/analytics",
+    icon: <TrendingUp className="h-5 w-5" />,
+  },
+  {
+    label: "Salute Sistema",
+    href: "/dashboard/admin/health",
+    icon: <Cog className="h-5 w-5" />,
+  },
 ];
 
 export default function DashboardLayout({
