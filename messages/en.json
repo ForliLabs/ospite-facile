@@ -11,7 +11,7 @@
     "delete": "Delete",
     "edit": "Edit",
     "create": "Create",
-    "search": "Search...",
+    "search": "Search",
     "noData": "No data",
     "noDataDescription": "No data to display yet.",
     "back": "Back",
@@ -31,7 +31,15 @@
     "filter": "Filter",
     "results": "results",
     "page": "Page",
-    "of": "of"
+    "of": "of",
+    "searchPlaceholder": "Search...",
+    "upload": "Upload",
+    "language": "Language",
+    "emptyStateTitle": "Nothing to show yet",
+    "emptyStateDescription": "There is no content available in this section yet.",
+    "errorTitle": "Something went wrong",
+    "errorDescription": "An error occurred while loading the data. Please try again.",
+    "noResults": "No results"
   },
   "nav": {
     "overview": "Overview",

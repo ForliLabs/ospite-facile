@@ -11,7 +11,7 @@
     "delete": "Löschen",
     "edit": "Bearbeiten",
     "create": "Erstellen",
-    "search": "Suchen...",
+    "search": "Suchen",
     "noData": "Keine Daten",
     "noDataDescription": "Es gibt noch keine Daten anzuzeigen.",
     "back": "Zurück",
@@ -31,7 +31,15 @@
     "filter": "Filtern",
     "results": "Ergebnisse",
     "page": "Seite",
-    "of": "von"
+    "of": "von",
+    "searchPlaceholder": "Suchen...",
+    "upload": "Hochladen",
+    "language": "Sprache",
+    "emptyStateTitle": "Noch nichts anzuzeigen",
+    "emptyStateDescription": "In diesem Bereich sind noch keine Inhalte verfügbar.",
+    "errorTitle": "Etwas ist schiefgelaufen",
+    "errorDescription": "Beim Laden der Daten ist ein Fehler aufgetreten. Bitte versuchen Sie es erneut.",
+    "noResults": "Keine Ergebnisse"
   },
   "nav": {
     "overview": "Übersicht",

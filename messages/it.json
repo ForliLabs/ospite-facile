@@ -11,7 +11,7 @@
     "delete": "Elimina",
     "edit": "Modifica",
     "create": "Crea",
-    "search": "Cerca...",
+    "search": "Cerca",
     "noData": "Nessun dato",
     "noDataDescription": "Non ci sono ancora dati da visualizzare.",
     "back": "Indietro",
@@ -31,7 +31,15 @@
     "filter": "Filtra",
     "results": "risultati",
     "page": "Pagina",
-    "of": "di"
+    "of": "di",
+    "searchPlaceholder": "Cerca...",
+    "upload": "Carica",
+    "language": "Lingua",
+    "emptyStateTitle": "Nessun elemento da mostrare",
+    "emptyStateDescription": "Non ci sono ancora contenuti disponibili in questa sezione.",
+    "errorTitle": "Qualcosa è andato storto",
+    "errorDescription": "Si è verificato un errore durante il caricamento dei dati. Riprova.",
+    "noResults": "Nessun risultato"
   },
   "nav": {
     "overview": "Panoramica",

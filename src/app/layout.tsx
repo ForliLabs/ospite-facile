@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { Providers } from "@/components/providers";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -21,6 +22,10 @@ export const metadata: Metadata = {
     "Piattaforma italiana per gestire affitti brevi, compliance, ospiti, pulizie e prenotazioni dirette.",
   manifest: "/manifest.json",
   themeColor: "#4f46e5",
+  // GDPR cookie consent banner/config is available via CookieConsentBanner in @/lib/gdpr.
+  other: {
+    "gdpr-cookie-consent": "available-via-gdpr-module",
+  },
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
@@ -39,7 +44,7 @@ export default function RootLayout({
       className={`${geistSans.variable} ${geistMono.variable} h-full scroll-smooth antialiased`}
     >
       <body className="flex min-h-full flex-col bg-white text-slate-900">
-        {children}
+        <Providers>{children}</Providers>
         <script
           dangerouslySetInnerHTML={{
             __html: `
