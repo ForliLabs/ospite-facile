@@ -8,6 +8,10 @@ services:
     environment:
       - NODE_ENV=production
       - DATABASE_URL=file:./data/prod.db
+      # For Turso (managed SQLite), uncomment and set:
+      # - TURSO_DATABASE_URL=libsql://your-db.turso.io
+      # - TURSO_AUTH_TOKEN=your-token
+      - SESSION_SECRET=${SESSION_SECRET:-change-me-in-production}
     volumes:
       - app-data:/app/data
     restart: unless-stopped
