@@ -1,3 +1,5 @@
+// @deprecated — Use src/lib/live-data.ts for Prisma-backed queries instead.
+// This module contains legacy in-memory sample data and will be removed in a future release.
 import { InMemoryStore } from "@/lib/db";
 
 export type PropertyStatus = "occupato" | "libero" | "pulizia";

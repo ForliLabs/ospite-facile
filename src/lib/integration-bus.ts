@@ -1,3 +1,5 @@
+import { prisma } from '@/lib/prisma';
+
 // Feature 29: Production Integration Bus
 // Unified adapter layer for all external integrations with retry, health monitoring, and webhook verification
 
@@ -497,29 +499,115 @@ export async function verifyStripeWebhook(
   }
 }
 
-// --- Dead Letter Queue (in-memory for SQLite-based app) ---
+// --- Dead Letter Queue persistence ---
 
-const deadLetterQueue: DeadLetterEntry[] = [];
+const DEAD_LETTER_JOB_TYPE = 'integration_dead_letter';
 
-export function addToDeadLetterQueue(entry: Omit<DeadLetterEntry, 'id' | 'firstAttemptAt' | 'lastAttemptAt' | 'status'>): void {
-  deadLetterQueue.push({
-    ...entry,
-    id: `dlq_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
-    firstAttemptAt: new Date().toISOString(),
-    lastAttemptAt: new Date().toISOString(),
-    status: 'pending',
-  });
+type DeadLetterPayload = {
+  provider: IntegrationProvider;
+  operation: string;
+  payload: Record<string, unknown>;
+  firstAttemptAt: string;
+  lastAttemptAt: string;
+  status: DeadLetterEntry['status'];
+};
+
+function safeParseDeadLetterPayload(value: string): DeadLetterPayload | null {
+  try {
+    return JSON.parse(value) as DeadLetterPayload;
+  } catch {
+    return null;
+  }
 }
 
-export function getDeadLetterQueue(): DeadLetterEntry[] {
-  return [...deadLetterQueue];
+export async function addToDeadLetterQueue(
+  entry: Omit<DeadLetterEntry, 'id' | 'firstAttemptAt' | 'lastAttemptAt' | 'status'>
+): Promise<void> {
+  const timestamp = new Date().toISOString();
+
+  try {
+    await prisma.job.create({
+      data: {
+        type: DEAD_LETTER_JOB_TYPE,
+        payload: JSON.stringify({
+          provider: entry.provider,
+          operation: entry.operation,
+          payload: entry.payload,
+          firstAttemptAt: timestamp,
+          lastAttemptAt: timestamp,
+          status: 'pending',
+        }),
+        status: 'dead_letter',
+        attempts: entry.attempts,
+        maxAttempts: entry.attempts,
+        lastError: entry.error,
+      },
+    });
+  } catch {
+    // Ignore DLQ persistence failures to avoid masking the original integration error.
+  }
 }
 
-export function resolveDeadLetterEntry(id: string): boolean {
-  const entry = deadLetterQueue.find(e => e.id === id);
-  if (!entry) return false;
-  entry.status = 'resolved';
-  return true;
+export async function getDeadLetterQueue(): Promise<DeadLetterEntry[]> {
+  try {
+    const records = await prisma.job.findMany({
+      where: { type: DEAD_LETTER_JOB_TYPE },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    return records.map(record => {
+      const payload = safeParseDeadLetterPayload(record.payload);
+
+      return {
+        id: record.id,
+        provider: payload?.provider ?? 'generic_http',
+        operation: payload?.operation ?? 'unknown',
+        payload: payload?.payload ?? {},
+        error: record.lastError ?? 'Unknown error',
+        attempts: record.attempts,
+        firstAttemptAt: payload?.firstAttemptAt ?? record.createdAt.toISOString(),
+        lastAttemptAt: payload?.lastAttemptAt ?? record.updatedAt.toISOString(),
+        status: payload?.status ?? 'pending',
+      };
+    });
+  } catch {
+    return [];
+  }
+}
+
+export async function resolveDeadLetterEntry(id: string): Promise<boolean> {
+  try {
+    const record = await prisma.job.findFirst({
+      where: {
+        id,
+        type: DEAD_LETTER_JOB_TYPE,
+      },
+    });
+
+    if (!record) return false;
+
+    const existingPayload = safeParseDeadLetterPayload(record.payload);
+    const now = new Date().toISOString();
+
+    await prisma.job.update({
+      where: { id },
+      data: {
+        payload: JSON.stringify({
+          provider: existingPayload?.provider ?? 'generic_http',
+          operation: existingPayload?.operation ?? 'unknown',
+          payload: existingPayload?.payload ?? {},
+          firstAttemptAt: existingPayload?.firstAttemptAt ?? record.createdAt.toISOString(),
+          lastAttemptAt: now,
+          status: 'resolved',
+        }),
+        completedAt: new Date(now),
+      },
+    });
+
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 // --- Integration Bus Registry ---
@@ -556,7 +644,7 @@ export class IntegrationBus {
       try {
         await handler(event);
       } catch (error) {
-        addToDeadLetterQueue({
+        await addToDeadLetterQueue({
           provider: event.provider,
           operation: `webhook:${event.eventType}`,
           payload: event.payload,

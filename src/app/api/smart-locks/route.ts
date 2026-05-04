@@ -7,12 +7,12 @@ export async function GET(request: Request) {
     const propertyId = searchParams.get("propertyId") ?? undefined;
 
     if (action === "stats") {
-      return Response.json(smartLockManager.getStats());
+      return Response.json(await smartLockManager.getStats());
     }
 
     if (action === "events") {
       const lockId = searchParams.get("lockId") ?? undefined;
-      return Response.json(smartLockManager.getAccessEvents(lockId));
+      return Response.json(await smartLockManager.getAccessEvents(lockId));
     }
 
     if (action === "alerts") {
@@ -21,12 +21,12 @@ export async function GET(request: Request) {
 
     if (action === "codes") {
       const bookingId = searchParams.get("bookingId") ?? undefined;
-      return Response.json(smartLockManager.getAccessCodes({ bookingId }));
+      return Response.json(await smartLockManager.getAccessCodes({ bookingId }));
     }
 
     return Response.json({
       locks: smartLockManager.getLocks(propertyId),
-      stats: smartLockManager.getStats(),
+      stats: await smartLockManager.getStats(),
     });
   } catch {
     return Response.json({ error: "Errore interno" }, { status: 500 });
@@ -54,7 +54,7 @@ export async function POST(request: Request) {
 
     if (action === "generate_code") {
       const { lockId, bookingId, guestName, checkIn, checkOut } = body;
-      const code = smartLockManager.generateAccessCode(lockId, bookingId, guestName, checkIn, checkOut);
+      const code = await smartLockManager.generateAccessCode(lockId, bookingId, guestName, checkIn, checkOut);
       return Response.json(code, { status: 201 });
     }
 

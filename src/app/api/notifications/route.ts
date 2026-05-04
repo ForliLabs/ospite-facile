@@ -12,26 +12,29 @@ export async function GET(request: Request) {
     const action = searchParams.get("action");
 
     if (action === "stats") {
-      return Response.json(notificationService.getStats(session.userId));
+      return Response.json(await notificationService.getStats(session.userId));
     }
 
     if (action === "preferences") {
-      return Response.json(notificationService.getPreferences(session.userId));
+      return Response.json(await notificationService.getPreferences(session.userId));
     }
 
     const unreadOnly = searchParams.get("unread") === "true";
     const category = searchParams.get("category") as Parameters<typeof notificationService.getForUser>[1] extends { category?: infer C } ? C : never;
     const limit = parseInt(searchParams.get("limit") ?? "50", 10);
 
-    const notifications = notificationService.getForUser(session.userId, {
-      unreadOnly,
-      category: category || undefined,
-      limit,
-    });
+    const [notifications, stats] = await Promise.all([
+      notificationService.getForUser(session.userId, {
+        unreadOnly,
+        category: category || undefined,
+        limit,
+      }),
+      notificationService.getStats(session.userId),
+    ]);
 
     return Response.json({
       notifications,
-      stats: notificationService.getStats(session.userId),
+      stats,
     });
   } catch {
     return Response.json({ error: "Errore interno" }, { status: 500 });
@@ -48,17 +51,17 @@ export async function PATCH(request: Request) {
     const { action, notificationId, category, preference } = await request.json();
 
     if (action === "mark_read" && notificationId) {
-      const success = notificationService.markAsRead(notificationId);
+      const success = await notificationService.markAsRead(notificationId);
       return Response.json({ success });
     }
 
     if (action === "mark_all_read") {
-      const count = notificationService.markAllAsRead(session.userId);
+      const count = await notificationService.markAllAsRead(session.userId);
       return Response.json({ markedRead: count });
     }
 
     if (action === "update_preference" && category && preference) {
-      notificationService.updatePreference(session.userId, category, preference);
+      await notificationService.updatePreference(session.userId, category, preference);
       return Response.json({ success: true });
     }
 

@@ -2,9 +2,11 @@ import { jobEngine } from "@/lib/job-engine";
 
 export async function GET() {
   try {
-    const stats = jobEngine.getStats();
-    const queue = jobEngine.getQueue();
-    const history = jobEngine.getHistory(30);
+    const [stats, queue, history] = await Promise.all([
+      jobEngine.getStats(),
+      jobEngine.getQueue(),
+      jobEngine.getHistory(30),
+    ]);
     const schedules = jobEngine.getSchedules();
 
     return Response.json({ stats, queue, history, schedules });
@@ -21,7 +23,7 @@ export async function POST(request: Request) {
       if (!type) {
         return Response.json({ error: "type è obbligatorio" }, { status: 400 });
       }
-      const job = jobEngine.enqueue(type, payload ?? {}, {
+      const job = await jobEngine.enqueue(type, payload ?? {}, {
         priority,
         scheduledFor: scheduledFor ? new Date(scheduledFor) : undefined,
       });
@@ -30,12 +32,12 @@ export async function POST(request: Request) {
 
     if (action === 'start') {
       jobEngine.start();
-      return Response.json({ message: "Job engine avviato", stats: jobEngine.getStats() });
+      return Response.json({ message: "Job engine avviato", stats: await jobEngine.getStats() });
     }
 
     if (action === 'stop') {
       jobEngine.stop();
-      return Response.json({ message: "Job engine fermato", stats: jobEngine.getStats() });
+      return Response.json({ message: "Job engine fermato", stats: await jobEngine.getStats() });
     }
 
     if (action === 'process_next') {

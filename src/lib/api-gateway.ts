@@ -1,6 +1,10 @@
 // Feature 37: API Gateway & Webhook System
 // Public REST API with key auth, rate limiting, OpenAPI docs, and outgoing webhooks
 
+import { createHash } from 'node:crypto';
+
+import { prisma } from '@/lib/prisma';
+
 export interface ApiKey {
   id: string;
   userId: string;
@@ -75,47 +79,205 @@ export interface OpenApiSpec {
   components: Record<string, unknown>;
 }
 
+type PersistedApiKeyRecord = {
+  id: string;
+  userId: string;
+  name: string;
+  keyHash: string;
+  keyPrefix: string;
+  permissions: string;
+  lastUsedAt: Date | null;
+  expiresAt: Date | null;
+  isActive: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
+type PersistedWebhookSubscription = {
+  id: string;
+  userId: string;
+  url: string;
+  events: string;
+  secret: string;
+  isActive: boolean;
+  failCount: number;
+  createdAt: Date;
+  updatedAt: Date;
+  deliveries?: Array<{ deliveredAt: Date | null }>;
+};
+
+type PersistedWebhookDelivery = {
+  id: string;
+  subscriptionId: string;
+  event: string;
+  payload: string;
+  statusCode: number | null;
+  responseBody: string | null;
+  attempts: number;
+  deliveredAt: Date | null;
+  createdAt: Date;
+};
+
+const DEFAULT_RATE_LIMIT = 60;
+
+function safeParseJson<T>(value: string | null | undefined, fallback: T): T {
+  if (!value) return fallback;
+  try {
+    return JSON.parse(value) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function hashApiKey(key: string): string {
+  return createHash('sha256').update(key).digest('hex');
+}
+
+function mapApiKeyRecord(record: PersistedApiKeyRecord, plainTextKey: string = ''): ApiKey {
+  return {
+    id: record.id,
+    userId: record.userId,
+    name: record.name,
+    key: plainTextKey,
+    prefix: record.keyPrefix,
+    permissions: safeParseJson<ApiPermission[]>(record.permissions, []),
+    rateLimit: DEFAULT_RATE_LIMIT,
+    isActive: record.isActive,
+    lastUsedAt: record.lastUsedAt?.toISOString(),
+    createdAt: record.createdAt.toISOString(),
+    expiresAt: record.expiresAt?.toISOString(),
+  };
+}
+
+function mapWebhookSubscriptionRecord(record: PersistedWebhookSubscription): WebhookSubscription {
+  return {
+    id: record.id,
+    userId: record.userId,
+    url: record.url,
+    events: safeParseJson<WebhookEventType[]>(record.events, []),
+    secret: record.secret,
+    isActive: record.isActive,
+    failureCount: record.failCount,
+    lastDeliveredAt: record.deliveries?.[0]?.deliveredAt?.toISOString(),
+    createdAt: record.createdAt.toISOString(),
+  };
+}
+
+function mapWebhookDeliveryRecord(record: PersistedWebhookDelivery): WebhookDelivery {
+  const deliveredAt = record.deliveredAt ?? record.createdAt;
+  const statusCode = record.statusCode ?? undefined;
+
+  return {
+    id: record.id,
+    subscriptionId: record.subscriptionId,
+    event: record.event as WebhookEventType,
+    payload: safeParseJson<Record<string, unknown>>(record.payload, {}),
+    statusCode,
+    responseBody: record.responseBody ?? undefined,
+    deliveredAt: deliveredAt.toISOString(),
+    success: typeof statusCode === 'number' ? statusCode >= 200 && statusCode < 300 : false,
+  };
+}
+
 // --- API Key Management ---
 
-const apiKeys: ApiKey[] = [];
 const rateLimitTracker = new Map<string, { count: number; resetAt: number }>();
 
-export function generateApiKey(userId: string, name: string, permissions: ApiPermission[]): ApiKey {
+export async function generateApiKey(userId: string, name: string, permissions: ApiPermission[]): Promise<ApiKey> {
   const key = `of_live_${generateRandomString(32)}`;
-  const apiKey: ApiKey = {
+  const fallbackApiKey: ApiKey = {
     id: `ak_${Date.now()}_${generateRandomString(6)}`,
     userId,
     name,
     key,
-    prefix: key.slice(0, 12),
+    prefix: key.slice(0, 8),
     permissions,
-    rateLimit: 60,
+    rateLimit: DEFAULT_RATE_LIMIT,
     isActive: true,
     createdAt: new Date().toISOString(),
   };
-  apiKeys.push(apiKey);
-  return apiKey;
+
+  try {
+    const record = await prisma.apiKeyRecord.create({
+      data: {
+        userId,
+        name,
+        keyHash: hashApiKey(key),
+        keyPrefix: key.slice(0, 8),
+        permissions: JSON.stringify(permissions),
+        isActive: true,
+      },
+    });
+
+    return mapApiKeyRecord(record, key);
+  } catch {
+    return fallbackApiKey;
+  }
 }
 
-export function validateApiKey(key: string): ApiKey | null {
-  const found = apiKeys.find(k => k.key === key && k.isActive);
-  if (!found) return null;
-  if (found.expiresAt && new Date(found.expiresAt) < new Date()) return null;
-  found.lastUsedAt = new Date().toISOString();
-  return found;
+export async function validateApiKey(key: string): Promise<ApiKey | null> {
+  try {
+    const record = await prisma.apiKeyRecord.findUnique({
+      where: { keyHash: hashApiKey(key) },
+    });
+
+    if (!record || !record.isActive) return null;
+    if (record.expiresAt && new Date(record.expiresAt) < new Date()) return null;
+
+    await prisma.apiKeyRecord.update({
+      where: { id: record.id },
+      data: { lastUsedAt: new Date() },
+    });
+
+    return mapApiKeyRecord({ ...record, lastUsedAt: new Date() }, key);
+  } catch {
+    return null;
+  }
 }
 
-export function revokeApiKey(keyId: string, userId: string): boolean {
-  const key = apiKeys.find(k => k.id === keyId && k.userId === userId);
-  if (!key) return false;
-  key.isActive = false;
-  return true;
+export async function revokeApiKey(keyId: string, userId: string): Promise<boolean> {
+  try {
+    const result = await prisma.apiKeyRecord.updateMany({
+      where: {
+        id: keyId,
+        userId,
+      },
+      data: {
+        isActive: false,
+      },
+    });
+
+    return result.count > 0;
+  } catch {
+    return false;
+  }
 }
 
-export function getUserApiKeys(userId: string): Omit<ApiKey, 'key'>[] {
-  return apiKeys
-    .filter(k => k.userId === userId)
-    .map(({ key: _key, ...rest }) => rest);
+export async function getUserApiKeys(userId: string): Promise<Omit<ApiKey, 'key'>[]> {
+  try {
+    const records = await prisma.apiKeyRecord.findMany({
+      where: { userId },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    return records.map(record => {
+      const mapped = mapApiKeyRecord(record);
+      return {
+        id: mapped.id,
+        userId: mapped.userId,
+        name: mapped.name,
+        prefix: mapped.prefix,
+        permissions: mapped.permissions,
+        rateLimit: mapped.rateLimit,
+        isActive: mapped.isActive,
+        lastUsedAt: mapped.lastUsedAt,
+        createdAt: mapped.createdAt,
+        expiresAt: mapped.expiresAt,
+      };
+    });
+  } catch {
+    return [];
+  }
 }
 
 // --- Rate Limiting ---
@@ -146,15 +308,12 @@ export function isRateLimited(info: RateLimitInfo): boolean {
 
 // --- Webhook Management ---
 
-const webhookSubscriptions: WebhookSubscription[] = [];
-const webhookDeliveries: WebhookDelivery[] = [];
-
-export function createWebhookSubscription(
+export async function createWebhookSubscription(
   userId: string,
   url: string,
   events: WebhookEventType[]
-): WebhookSubscription {
-  const sub: WebhookSubscription = {
+): Promise<WebhookSubscription> {
+  const fallbackSubscription: WebhookSubscription = {
     id: `wh_${Date.now()}_${generateRandomString(6)}`,
     userId,
     url,
@@ -164,19 +323,65 @@ export function createWebhookSubscription(
     failureCount: 0,
     createdAt: new Date().toISOString(),
   };
-  webhookSubscriptions.push(sub);
-  return sub;
+
+  try {
+    const record = await prisma.webhookSubscription.create({
+      data: {
+        userId,
+        url,
+        events: JSON.stringify(events),
+        secret: fallbackSubscription.secret,
+        isActive: true,
+        failCount: 0,
+      },
+      include: {
+        deliveries: {
+          orderBy: { deliveredAt: 'desc' },
+          take: 1,
+          select: { deliveredAt: true },
+        },
+      },
+    });
+
+    return mapWebhookSubscriptionRecord(record);
+  } catch {
+    return fallbackSubscription;
+  }
 }
 
-export function getUserWebhooks(userId: string): WebhookSubscription[] {
-  return webhookSubscriptions.filter(s => s.userId === userId);
+export async function getUserWebhooks(userId: string): Promise<WebhookSubscription[]> {
+  try {
+    const records = await prisma.webhookSubscription.findMany({
+      where: { userId },
+      orderBy: { createdAt: 'desc' },
+      include: {
+        deliveries: {
+          orderBy: { deliveredAt: 'desc' },
+          take: 1,
+          select: { deliveredAt: true },
+        },
+      },
+    });
+
+    return records.map(mapWebhookSubscriptionRecord);
+  } catch {
+    return [];
+  }
 }
 
-export function deleteWebhook(webhookId: string, userId: string): boolean {
-  const idx = webhookSubscriptions.findIndex(s => s.id === webhookId && s.userId === userId);
-  if (idx === -1) return false;
-  webhookSubscriptions.splice(idx, 1);
-  return true;
+export async function deleteWebhook(webhookId: string, userId: string): Promise<boolean> {
+  try {
+    const result = await prisma.webhookSubscription.deleteMany({
+      where: {
+        id: webhookId,
+        userId,
+      },
+    });
+
+    return result.count > 0;
+  } catch {
+    return false;
+  }
 }
 
 export async function deliverWebhook(
@@ -184,67 +389,119 @@ export async function deliverWebhook(
   payload: Record<string, unknown>,
   userId?: string
 ): Promise<WebhookDelivery[]> {
-  const subs = webhookSubscriptions.filter(
-    s => s.isActive && s.events.includes(event) && (!userId || s.userId === userId)
-  );
+  try {
+    const subscriptions = await prisma.webhookSubscription.findMany({
+      where: {
+        isActive: true,
+        ...(userId ? { userId } : {}),
+      },
+    });
 
-  const deliveries: WebhookDelivery[] = [];
+    const matchingSubscriptions = subscriptions.filter(subscription =>
+      safeParseJson<WebhookEventType[]>(subscription.events, []).includes(event)
+    );
 
-  for (const sub of subs) {
-    const delivery: WebhookDelivery = {
-      id: `wd_${Date.now()}_${generateRandomString(6)}`,
-      subscriptionId: sub.id,
-      event,
-      payload,
-      deliveredAt: new Date().toISOString(),
-      success: false,
-    };
+    const deliveries: WebhookDelivery[] = [];
 
-    try {
-      // Sign the payload
-      const signature = await signWebhookPayload(JSON.stringify(payload), sub.secret);
-
-      const response = await fetch(sub.url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Webhook-Signature': signature,
-          'X-Webhook-Event': event,
-          'X-Webhook-ID': delivery.id,
+    for (const subscription of matchingSubscriptions) {
+      const deliveryRecord = await prisma.webhookDelivery.create({
+        data: {
+          subscriptionId: subscription.id,
+          event,
+          payload: JSON.stringify(payload),
+          attempts: 1,
         },
-        body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(10000),
       });
 
-      delivery.statusCode = response.status;
-      delivery.success = response.ok;
-      delivery.responseBody = await response.text().catch(() => '');
+      let statusCode: number | undefined;
+      let responseBody = '';
+      let deliveredAt = new Date();
+      let success = false;
+      let nextFailureCount = subscription.failCount;
+      let shouldRemainActive = subscription.isActive;
 
-      if (!response.ok) {
-        sub.failureCount++;
-        if (sub.failureCount >= 10) sub.isActive = false; // Auto-disable after 10 failures
-      } else {
-        sub.failureCount = 0;
-        sub.lastDeliveredAt = new Date().toISOString();
+      try {
+        // Sign the payload
+        const signature = await signWebhookPayload(JSON.stringify(payload), subscription.secret);
+
+        const response = await fetch(subscription.url, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Webhook-Signature': signature,
+            'X-Webhook-Event': event,
+            'X-Webhook-ID': deliveryRecord.id,
+          },
+          body: JSON.stringify(payload),
+          signal: AbortSignal.timeout(10000),
+        });
+
+        statusCode = response.status;
+        success = response.ok;
+        responseBody = await response.text().catch(() => '');
+        deliveredAt = new Date();
+
+        if (!response.ok) {
+          nextFailureCount += 1;
+          shouldRemainActive = nextFailureCount < 10;
+        } else {
+          nextFailureCount = 0;
+        }
+      } catch (error) {
+        success = false;
+        responseBody = error instanceof Error ? error.message : 'Delivery failed';
+        deliveredAt = new Date();
+        nextFailureCount += 1;
+        shouldRemainActive = nextFailureCount < 10;
       }
-    } catch (error) {
-      delivery.success = false;
-      delivery.responseBody = error instanceof Error ? error.message : 'Delivery failed';
-      sub.failureCount++;
+
+      await prisma.webhookDelivery.update({
+        where: { id: deliveryRecord.id },
+        data: {
+          statusCode,
+          responseBody,
+          deliveredAt,
+        },
+      });
+
+      await prisma.webhookSubscription.update({
+        where: { id: subscription.id },
+        data: {
+          failCount: nextFailureCount,
+          isActive: shouldRemainActive,
+        },
+      });
+
+      deliveries.push({
+        id: deliveryRecord.id,
+        subscriptionId: subscription.id,
+        event,
+        payload,
+        statusCode,
+        responseBody,
+        deliveredAt: deliveredAt.toISOString(),
+        success,
+      });
     }
 
-    webhookDeliveries.push(delivery);
-    deliveries.push(delivery);
+    return deliveries;
+  } catch {
+    return [];
   }
-
-  return deliveries;
 }
 
-export function getWebhookDeliveries(subscriptionId: string, limit: number = 20): WebhookDelivery[] {
-  return webhookDeliveries
-    .filter(d => d.subscriptionId === subscriptionId)
-    .sort((a, b) => new Date(b.deliveredAt).getTime() - new Date(a.deliveredAt).getTime())
-    .slice(0, limit);
+export async function getWebhookDeliveries(subscriptionId: string, limit: number = 20): Promise<WebhookDelivery[]> {
+  try {
+    const records = await prisma.webhookDelivery.findMany({
+      where: { subscriptionId },
+      orderBy: [{ deliveredAt: 'desc' }, { createdAt: 'desc' }],
+      take: limit,
+    });
+
+    return records.map(mapWebhookDeliveryRecord);
+  } catch {
+    return [];
+  }
 }
 
 async function signWebhookPayload(payload: string, secret: string): Promise<string> {

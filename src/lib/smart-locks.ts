@@ -1,6 +1,8 @@
 // Feature 38: Smart Lock & IoT Access Management
 // Integration with smart lock providers (Nuki, Yale, TTLock) for automated guest access
 
+import { prisma } from '@/lib/prisma';
+
 export type LockProvider = 'nuki' | 'yale' | 'august' | 'ttlock' | 'generic';
 export type LockStatus = 'locked' | 'unlocked' | 'jammed' | 'offline' | 'unknown';
 export type AccessCodeStatus = 'active' | 'pending' | 'expired' | 'revoked';
@@ -53,6 +55,57 @@ export interface LockAlert {
   message: string;
   acknowledged: boolean;
   createdAt: string;
+}
+
+type PersistedAccessCode = {
+  id: string;
+  propertyId: string;
+  bookingId: string | null;
+  code: string;
+  codeType: string;
+  lockProvider: string;
+  status: string;
+  startAt: Date;
+  endAt: Date;
+  usedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+  events?: PersistedLockEvent[];
+};
+
+type PersistedLockEvent = {
+  id: string;
+  accessCodeId: string;
+  eventType: string;
+  details: string;
+  timestamp: Date;
+  accessCode?: PersistedAccessCode;
+};
+
+const SYSTEM_CODE_TYPE = 'system';
+const PUBLIC_ACCESS_EVENT_TYPES = new Set<AccessEvent['eventType']>([
+  'lock',
+  'unlock',
+  'code_used',
+  'code_failed',
+  'manual_override',
+  'battery_low',
+  'tamper',
+]);
+
+function safeParseJson<T>(value: string | null | undefined, fallback: T): T {
+  if (!value) return fallback;
+  try {
+    return JSON.parse(value) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function normalizeAccessCodeStatus(value: string): AccessCodeStatus {
+  return (['active', 'pending', 'expired', 'revoked'] as AccessCodeStatus[]).includes(value as AccessCodeStatus)
+    ? (value as AccessCodeStatus)
+    : 'pending';
 }
 
 // --- Lock Provider Adapter Interface ---
@@ -128,8 +181,6 @@ export class TTLockAdapter implements LockProviderAdapter {
 export class SmartLockManager {
   private adapters = new Map<LockProvider, LockProviderAdapter>();
   private locks: SmartLock[] = [];
-  private accessCodes: AccessCode[] = [];
-  private accessEvents: AccessEvent[] = [];
   private alerts: LockAlert[] = [];
 
   constructor() {
@@ -139,6 +190,124 @@ export class SmartLockManager {
 
   registerAdapter(adapter: LockProviderAdapter): void {
     this.adapters.set(adapter.provider, adapter);
+  }
+
+  private getLock(lockId: string): SmartLock | undefined {
+    return this.locks.find(lock => lock.id === lockId);
+  }
+
+  private findLockId(propertyId: string, provider: string, details: Record<string, unknown>): string {
+    if (typeof details.lockId === 'string') return details.lockId;
+    const lock = this.locks.find(candidate => candidate.propertyId === propertyId && candidate.provider === provider);
+    return lock?.id ?? propertyId;
+  }
+
+  private mapAccessCodeRecord(record: PersistedAccessCode): AccessCode {
+    const events = record.events ?? [];
+    const createdEvent = events.find(event => event.eventType === 'code_created');
+    const activatedEvent = events.find(event => event.eventType === 'code_activated');
+    const revokedEvent = events.find(event => event.eventType === 'code_revoked');
+    const createdDetails = safeParseJson<Record<string, unknown>>(createdEvent?.details, {});
+
+    return {
+      id: record.id,
+      lockId: this.findLockId(record.propertyId, record.lockProvider, createdDetails),
+      bookingId: record.bookingId ?? '',
+      code: record.code,
+      guestName: typeof createdDetails.guestName === 'string' ? createdDetails.guestName : '',
+      status: normalizeAccessCodeStatus(record.status),
+      validFrom: record.startAt.toISOString(),
+      validUntil: record.endAt.toISOString(),
+      createdAt: record.createdAt.toISOString(),
+      activatedAt: activatedEvent?.timestamp.toISOString(),
+      deactivatedAt: revokedEvent?.timestamp.toISOString(),
+      usageCount: events.filter(event => event.eventType === 'code_used').length,
+    };
+  }
+
+  private mapAccessEventRecord(record: PersistedLockEvent): AccessEvent | null {
+    if (!record.accessCode || !PUBLIC_ACCESS_EVENT_TYPES.has(record.eventType as AccessEvent['eventType'])) {
+      return null;
+    }
+
+    const details = safeParseJson<Record<string, unknown>>(record.details, {});
+
+    return {
+      id: record.id,
+      lockId: this.findLockId(record.accessCode.propertyId, record.accessCode.lockProvider, details),
+      eventType: record.eventType as AccessEvent['eventType'],
+      accessCodeId: record.accessCode.codeType === SYSTEM_CODE_TYPE ? undefined : record.accessCodeId,
+      guestName: typeof details.guestName === 'string' ? details.guestName : undefined,
+      timestamp: record.timestamp.toISOString(),
+      details:
+        typeof details.details === 'string'
+          ? details.details
+          : typeof details.message === 'string'
+            ? details.message
+            : undefined,
+    };
+  }
+
+  private async ensureSystemAccessCode(lock: SmartLock): Promise<string | null> {
+    try {
+      const existing = await prisma.accessCode.findFirst({
+        where: {
+          propertyId: lock.propertyId,
+          codeType: SYSTEM_CODE_TYPE,
+          code: `system:${lock.id}`,
+        },
+      });
+
+      if (existing) return existing.id;
+
+      const created = await prisma.accessCode.create({
+        data: {
+          propertyId: lock.propertyId,
+          bookingId: null,
+          code: `system:${lock.id}`,
+          codeType: SYSTEM_CODE_TYPE,
+          lockProvider: lock.provider,
+          status: 'active',
+          startAt: new Date(),
+          endAt: new Date('2999-12-31T23:59:59.999Z'),
+        },
+      });
+
+      return created.id;
+    } catch {
+      return null;
+    }
+  }
+
+  private async recordEvent(
+    lockId: string,
+    eventType: string,
+    details?: string,
+    accessCodeId?: string,
+    guestName?: string
+  ): Promise<void> {
+    try {
+      const lock = this.getLock(lockId);
+      if (!lock) return;
+
+      const persistedAccessCodeId = accessCodeId ?? await this.ensureSystemAccessCode(lock);
+      if (!persistedAccessCodeId) return;
+
+      await prisma.lockEvent.create({
+        data: {
+          accessCodeId: persistedAccessCodeId,
+          eventType,
+          details: JSON.stringify({
+            lockId,
+            ...(guestName ? { guestName } : {}),
+            ...(details ? { details } : {}),
+          }),
+          timestamp: new Date(),
+        },
+      });
+    } catch {
+      // Ignore event persistence failures and keep lock operations responsive.
+    }
   }
 
   // --- Lock Management ---
@@ -155,12 +324,12 @@ export class SmartLockManager {
   }
 
   getLocks(propertyId?: string): SmartLock[] {
-    if (propertyId) return this.locks.filter(l => l.propertyId === propertyId);
+    if (propertyId) return this.locks.filter(lock => lock.propertyId === propertyId);
     return [...this.locks];
   }
 
   async lockDoor(lockId: string): Promise<boolean> {
-    const lock = this.locks.find(l => l.id === lockId);
+    const lock = this.getLock(lockId);
     if (!lock) return false;
     const adapter = this.adapters.get(lock.provider);
     if (!adapter) return false;
@@ -169,13 +338,13 @@ export class SmartLockManager {
     if (success) {
       lock.status = 'locked';
       lock.lastActivityAt = new Date().toISOString();
-      this.recordEvent(lockId, 'lock');
+      await this.recordEvent(lockId, 'lock');
     }
     return success;
   }
 
   async unlockDoor(lockId: string): Promise<boolean> {
-    const lock = this.locks.find(l => l.id === lockId);
+    const lock = this.getLock(lockId);
     if (!lock) return false;
     const adapter = this.adapters.get(lock.provider);
     if (!adapter) return false;
@@ -184,111 +353,215 @@ export class SmartLockManager {
     if (success) {
       lock.status = 'unlocked';
       lock.lastActivityAt = new Date().toISOString();
-      this.recordEvent(lockId, 'unlock');
+      await this.recordEvent(lockId, 'unlock');
     }
     return success;
   }
 
   // --- Access Code Lifecycle ---
 
-  generateAccessCode(
+  async generateAccessCode(
     lockId: string,
     bookingId: string,
     guestName: string,
     checkIn: string,
     checkOut: string
-  ): AccessCode {
-    const code = this.generateUniqueCode();
-    const accessCode: AccessCode = {
+  ): Promise<AccessCode> {
+    const validFrom = new Date(new Date(checkIn).getTime() - 60 * 60 * 1000).toISOString();
+    const validUntil = new Date(new Date(checkOut).getTime() + 2 * 60 * 60 * 1000).toISOString();
+    const fallbackCode: AccessCode = {
       id: `ac_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
       lockId,
       bookingId,
-      code,
+      code: Math.floor(100000 + Math.random() * 900000).toString(),
       guestName,
       status: 'pending',
-      validFrom: new Date(new Date(checkIn).getTime() - 60 * 60 * 1000).toISOString(), // 1h before check-in
-      validUntil: new Date(new Date(checkOut).getTime() + 2 * 60 * 60 * 1000).toISOString(), // 2h after checkout
+      validFrom,
+      validUntil,
       createdAt: new Date().toISOString(),
       usageCount: 0,
     };
 
-    this.accessCodes.push(accessCode);
-    return accessCode;
+    const lock = this.getLock(lockId);
+    if (!lock) return fallbackCode;
+
+    try {
+      const code = await this.generateUniqueCode();
+      const record = await prisma.accessCode.create({
+        data: {
+          propertyId: lock.propertyId,
+          bookingId,
+          code,
+          codeType: 'pin',
+          lockProvider: lock.provider,
+          status: 'pending',
+          startAt: new Date(validFrom),
+          endAt: new Date(validUntil),
+        },
+      });
+
+      await prisma.lockEvent.create({
+        data: {
+          accessCodeId: record.id,
+          eventType: 'code_created',
+          details: JSON.stringify({ lockId, guestName }),
+          timestamp: new Date(),
+        },
+      });
+
+      return {
+        id: record.id,
+        lockId,
+        bookingId,
+        code,
+        guestName,
+        status: 'pending',
+        validFrom,
+        validUntil,
+        createdAt: record.createdAt.toISOString(),
+        usageCount: 0,
+      };
+    } catch {
+      return fallbackCode;
+    }
   }
 
   async activateAccessCode(codeId: string): Promise<boolean> {
-    const ac = this.accessCodes.find(c => c.id === codeId);
-    if (!ac) return false;
+    try {
+      const record = await prisma.accessCode.findUnique({
+        where: { id: codeId },
+        include: {
+          events: {
+            orderBy: { timestamp: 'desc' },
+          },
+        },
+      });
+      if (!record || record.codeType === SYSTEM_CODE_TYPE) return false;
 
-    const lock = this.locks.find(l => l.id === ac.lockId);
-    if (!lock) return false;
+      const accessCode = this.mapAccessCodeRecord(record);
+      const lock = this.getLock(accessCode.lockId);
+      if (!lock) return false;
 
-    const adapter = this.adapters.get(lock.provider);
-    if (!adapter) return false;
+      const adapter = this.adapters.get(lock.provider);
+      if (!adapter) return false;
 
-    const success = await adapter.createAccessCode(lock.externalId, ac.code, ac.validFrom, ac.validUntil);
-    if (success) {
-      ac.status = 'active';
-      ac.activatedAt = new Date().toISOString();
+      const success = await adapter.createAccessCode(lock.externalId, accessCode.code, accessCode.validFrom, accessCode.validUntil);
+      if (success) {
+        await prisma.accessCode.update({
+          where: { id: codeId },
+          data: { status: 'active' },
+        });
+        await prisma.lockEvent.create({
+          data: {
+            accessCodeId: codeId,
+            eventType: 'code_activated',
+            details: JSON.stringify({ lockId: accessCode.lockId, guestName: accessCode.guestName }),
+            timestamp: new Date(),
+          },
+        });
+      }
+      return success;
+    } catch {
+      return false;
     }
-    return success;
   }
 
   async deactivateAccessCode(codeId: string): Promise<boolean> {
-    const ac = this.accessCodes.find(c => c.id === codeId);
-    if (!ac) return false;
+    try {
+      const record = await prisma.accessCode.findUnique({
+        where: { id: codeId },
+        include: {
+          events: {
+            orderBy: { timestamp: 'desc' },
+          },
+        },
+      });
+      if (!record || record.codeType === SYSTEM_CODE_TYPE) return false;
 
-    const lock = this.locks.find(l => l.id === ac.lockId);
-    if (!lock) return false;
+      const accessCode = this.mapAccessCodeRecord(record);
+      const lock = this.getLock(accessCode.lockId);
+      if (!lock) return false;
 
-    const adapter = this.adapters.get(lock.provider);
-    if (!adapter) return false;
+      const adapter = this.adapters.get(lock.provider);
+      if (!adapter) return false;
 
-    const success = await adapter.revokeAccessCode(lock.externalId, ac.code);
-    if (success) {
-      ac.status = 'revoked';
-      ac.deactivatedAt = new Date().toISOString();
+      const success = await adapter.revokeAccessCode(lock.externalId, accessCode.code);
+      if (success) {
+        await prisma.accessCode.update({
+          where: { id: codeId },
+          data: { status: 'revoked' },
+        });
+        await prisma.lockEvent.create({
+          data: {
+            accessCodeId: codeId,
+            eventType: 'code_revoked',
+            details: JSON.stringify({ lockId: accessCode.lockId, guestName: accessCode.guestName }),
+            timestamp: new Date(),
+          },
+        });
+      }
+      return success;
+    } catch {
+      return false;
     }
-    return success;
   }
 
-  getAccessCodes(options?: { lockId?: string; bookingId?: string; status?: AccessCodeStatus }): AccessCode[] {
-    let result = [...this.accessCodes];
-    if (options?.lockId) result = result.filter(c => c.lockId === options.lockId);
-    if (options?.bookingId) result = result.filter(c => c.bookingId === options.bookingId);
-    if (options?.status) result = result.filter(c => c.status === options.status);
-    return result;
+  async getAccessCodes(options?: { lockId?: string; bookingId?: string; status?: AccessCodeStatus }): Promise<AccessCode[]> {
+    try {
+      const records = await prisma.accessCode.findMany({
+        where: {
+          codeType: { not: SYSTEM_CODE_TYPE },
+          ...(options?.bookingId ? { bookingId: options.bookingId } : {}),
+          ...(options?.status ? { status: options.status } : {}),
+        },
+        include: {
+          events: {
+            orderBy: { timestamp: 'desc' },
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+      });
+
+      let result = records.map(record => this.mapAccessCodeRecord(record));
+      if (options?.lockId) result = result.filter(code => code.lockId === options.lockId);
+      return result;
+    } catch {
+      return [];
+    }
   }
 
   // --- Access Events & Alerts ---
 
-  private recordEvent(lockId: string, eventType: AccessEvent['eventType'], details?: string): void {
-    this.accessEvents.push({
-      id: `evt_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
-      lockId,
-      eventType,
-      timestamp: new Date().toISOString(),
-      details,
-    });
-  }
+  async getAccessEvents(lockId?: string, limit: number = 50): Promise<AccessEvent[]> {
+    try {
+      const records = await prisma.lockEvent.findMany({
+        include: {
+          accessCode: true,
+        },
+        orderBy: { timestamp: 'desc' },
+        take: Math.max(limit * 10, 100),
+      });
 
-  getAccessEvents(lockId?: string, limit: number = 50): AccessEvent[] {
-    let events = [...this.accessEvents];
-    if (lockId) events = events.filter(e => e.lockId === lockId);
-    return events
-      .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
-      .slice(0, limit);
+      let events = records
+        .map(record => this.mapAccessEventRecord(record))
+        .filter((event): event is AccessEvent => !!event);
+
+      if (lockId) events = events.filter(event => event.lockId === lockId);
+      return events.slice(0, limit);
+    } catch {
+      return [];
+    }
   }
 
   getAlerts(propertyId?: string, acknowledged?: boolean): LockAlert[] {
     let result = [...this.alerts];
-    if (propertyId) result = result.filter(a => a.propertyId === propertyId);
-    if (acknowledged !== undefined) result = result.filter(a => a.acknowledged === acknowledged);
+    if (propertyId) result = result.filter(alert => alert.propertyId === propertyId);
+    if (acknowledged !== undefined) result = result.filter(alert => alert.acknowledged === acknowledged);
     return result.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   }
 
   acknowledgeAlert(alertId: string): boolean {
-    const alert = this.alerts.find(a => a.id === alertId);
+    const alert = this.alerts.find(existingAlert => existingAlert.id === alertId);
     if (!alert) return false;
     alert.acknowledged = true;
     return true;
@@ -311,6 +584,7 @@ export class SmartLockManager {
         };
         this.alerts.push(alert);
         newAlerts.push(alert);
+        await this.recordEvent(lock.id, 'battery_low', alert.message);
       }
     }
     return newAlerts;
@@ -318,28 +592,57 @@ export class SmartLockManager {
 
   // --- Helpers ---
 
-  private generateUniqueCode(): string {
+  private async generateUniqueCode(): Promise<string> {
     // Generate a 6-digit code
     const code = Math.floor(100000 + Math.random() * 900000).toString();
-    // Ensure uniqueness
-    if (this.accessCodes.some(c => c.code === code && c.status === 'active')) {
-      return this.generateUniqueCode();
+
+    try {
+      const existing = await prisma.accessCode.count({
+        where: {
+          code,
+          codeType: { not: SYSTEM_CODE_TYPE },
+          status: 'active',
+        },
+      });
+
+      if (existing > 0) {
+        return this.generateUniqueCode();
+      }
+    } catch {
+      return code;
     }
+
     return code;
   }
 
-  getStats(): {
+  async getStats(): Promise<{
     totalLocks: number;
     onlineLocks: number;
     activeCodes: number;
     unacknowledgedAlerts: number;
-  } {
-    return {
-      totalLocks: this.locks.length,
-      onlineLocks: this.locks.filter(l => l.isOnline).length,
-      activeCodes: this.accessCodes.filter(c => c.status === 'active').length,
-      unacknowledgedAlerts: this.alerts.filter(a => !a.acknowledged).length,
-    };
+  }> {
+    try {
+      const activeCodes = await prisma.accessCode.count({
+        where: {
+          codeType: { not: SYSTEM_CODE_TYPE },
+          status: 'active',
+        },
+      });
+
+      return {
+        totalLocks: this.locks.length,
+        onlineLocks: this.locks.filter(lock => lock.isOnline).length,
+        activeCodes,
+        unacknowledgedAlerts: this.alerts.filter(alert => !alert.acknowledged).length,
+      };
+    } catch {
+      return {
+        totalLocks: this.locks.length,
+        onlineLocks: this.locks.filter(lock => lock.isOnline).length,
+        activeCodes: 0,
+        unacknowledgedAlerts: this.alerts.filter(alert => !alert.acknowledged).length,
+      };
+    }
   }
 }
 

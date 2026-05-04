@@ -1,6 +1,8 @@
 // Feature 35: Unified Notification System
 // In-app + push + email digest notifications across all features
 
+import { prisma } from '@/lib/prisma';
+
 export type NotificationChannel = 'in_app' | 'push' | 'email';
 export type NotificationPriority = 'low' | 'normal' | 'high' | 'urgent';
 export type NotificationCategory =
@@ -42,6 +44,88 @@ export interface NotificationStats {
   byPriority: Record<NotificationPriority, number>;
 }
 
+type PersistedNotification = {
+  id: string;
+  userId: string;
+  type: string;
+  title: string;
+  body: string;
+  priority: string;
+  readAt: Date | null;
+  actionUrl: string | null;
+  metadata: string;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
+type StoredNotificationMetadata = {
+  category?: NotificationCategory;
+  channels?: NotificationChannel[];
+  metadata?: Record<string, unknown>;
+};
+
+const PREFERENCE_RECORD_TITLE = '__notification_preferences__';
+
+function safeParseJson<T>(value: string | null | undefined, fallback: T): T {
+  if (!value) return fallback;
+  try {
+    return JSON.parse(value) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function cloneDefaultPreferences(): NotificationPreference[] {
+  return DEFAULT_PREFERENCES.map(pref => ({
+    ...pref,
+    channels: [...pref.channels],
+  }));
+}
+
+function normalizeCategory(value: string | undefined): NotificationCategory {
+  return (Object.keys(CATEGORY_LABELS) as NotificationCategory[]).includes(value as NotificationCategory)
+    ? (value as NotificationCategory)
+    : 'system';
+}
+
+function normalizePriority(value: string | undefined): NotificationPriority {
+  return (['low', 'normal', 'high', 'urgent'] as NotificationPriority[]).includes(value as NotificationPriority)
+    ? (value as NotificationPriority)
+    : 'normal';
+}
+
+function normalizeChannels(channels: unknown): NotificationChannel[] {
+  const validChannels = ['in_app', 'push', 'email'] as NotificationChannel[];
+  return Array.isArray(channels)
+    ? channels.filter((channel): channel is NotificationChannel => validChannels.includes(channel as NotificationChannel))
+    : ['in_app'];
+}
+
+function inferNotificationType(notification: Omit<Notification, 'id' | 'read' | 'createdAt'>): string {
+  if (notification.actionUrl) return 'action';
+  if (notification.priority === 'urgent') return 'warning';
+  return 'info';
+}
+
+function mapNotificationRecord(record: PersistedNotification): Notification {
+  const parsedMetadata = safeParseJson<StoredNotificationMetadata>(record.metadata, {});
+
+  return {
+    id: record.id,
+    userId: record.userId,
+    category: normalizeCategory(parsedMetadata.category),
+    priority: normalizePriority(record.priority),
+    title: record.title,
+    body: record.body,
+    actionUrl: record.actionUrl ?? undefined,
+    read: !!record.readAt,
+    channels: normalizeChannels(parsedMetadata.channels),
+    metadata: parsedMetadata.metadata,
+    createdAt: record.createdAt.toISOString(),
+    readAt: record.readAt?.toISOString(),
+  };
+}
+
 // Default notification preferences
 export const DEFAULT_PREFERENCES: NotificationPreference[] = [
   { category: 'booking', channels: ['in_app', 'push', 'email'], enabled: true },
@@ -80,12 +164,8 @@ export const CATEGORY_ICONS: Record<NotificationCategory, string> = {
   system: '⚙️',
 };
 
-// In-memory notification store (in production: database table)
-const notifications: Notification[] = [];
-const preferences = new Map<string, NotificationPreference[]>();
-
 export class NotificationService {
-  send(notification: Omit<Notification, 'id' | 'read' | 'createdAt'>): Notification {
+  async send(notification: Omit<Notification, 'id' | 'read' | 'createdAt'>): Promise<Notification> {
     const fullNotification: Notification = {
       ...notification,
       id: `notif_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
@@ -93,93 +173,223 @@ export class NotificationService {
       createdAt: new Date().toISOString(),
     };
 
-    // Check user preferences
-    const userPrefs = this.getPreferences(notification.userId);
+    const userPrefs = await this.getPreferences(notification.userId);
     const categoryPref = userPrefs.find(p => p.category === notification.category);
     if (categoryPref && !categoryPref.enabled) {
-      return fullNotification; // Silently skip disabled categories
+      return fullNotification;
     }
 
-    notifications.push(fullNotification);
+    try {
+      const record = await prisma.notification.create({
+        data: {
+          userId: notification.userId,
+          type: inferNotificationType(notification),
+          title: notification.title,
+          body: notification.body,
+          priority: notification.priority,
+          actionUrl: notification.actionUrl,
+          metadata: JSON.stringify({
+            category: notification.category,
+            channels: notification.channels,
+            metadata: notification.metadata ?? {},
+          }),
+        },
+      });
 
-    // In production: send push via web-push, email via Resend
-    return fullNotification;
+      return mapNotificationRecord(record);
+    } catch {
+      return fullNotification;
+    }
   }
 
-  getForUser(userId: string, options?: {
+  async getForUser(userId: string, options?: {
     unreadOnly?: boolean;
     category?: NotificationCategory;
     limit?: number;
-  }): Notification[] {
-    let result = notifications.filter(n => n.userId === userId);
+  }): Promise<Notification[]> {
+    try {
+      const records = await prisma.notification.findMany({
+        where: {
+          userId,
+          title: { not: PREFERENCE_RECORD_TITLE },
+          ...(options?.unreadOnly ? { readAt: null } : {}),
+        },
+        orderBy: { createdAt: 'desc' },
+      });
 
-    if (options?.unreadOnly) {
-      result = result.filter(n => !n.read);
-    }
-    if (options?.category) {
-      result = result.filter(n => n.category === options.category);
-    }
-
-    result.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-
-    if (options?.limit) {
-      result = result.slice(0, options.limit);
-    }
-
-    return result;
-  }
-
-  markAsRead(notificationId: string): boolean {
-    const notif = notifications.find(n => n.id === notificationId);
-    if (!notif) return false;
-    notif.read = true;
-    notif.readAt = new Date().toISOString();
-    return true;
-  }
-
-  markAllAsRead(userId: string): number {
-    let count = 0;
-    notifications.forEach(n => {
-      if (n.userId === userId && !n.read) {
-        n.read = true;
-        n.readAt = new Date().toISOString();
-        count++;
+      let notifications = records.map(mapNotificationRecord);
+      if (options?.category) {
+        notifications = notifications.filter(notification => notification.category === options.category);
       }
-    });
-    return count;
+      if (options?.limit) {
+        notifications = notifications.slice(0, options.limit);
+      }
+
+      return notifications;
+    } catch {
+      return [];
+    }
   }
 
-  getStats(userId: string): NotificationStats {
-    const userNotifs = notifications.filter(n => n.userId === userId);
-    const byCategory = {} as Record<NotificationCategory, number>;
-    const byPriority = {} as Record<NotificationPriority, number>;
+  async markAsRead(notificationId: string): Promise<boolean> {
+    try {
+      const result = await prisma.notification.updateMany({
+        where: {
+          id: notificationId,
+          title: { not: PREFERENCE_RECORD_TITLE },
+        },
+        data: {
+          readAt: new Date(),
+        },
+      });
 
-    for (const cat of Object.keys(CATEGORY_LABELS) as NotificationCategory[]) {
-      byCategory[cat] = userNotifs.filter(n => n.category === cat && !n.read).length;
+      return result.count > 0;
+    } catch {
+      return false;
     }
-    for (const pri of ['low', 'normal', 'high', 'urgent'] as NotificationPriority[]) {
-      byPriority[pri] = userNotifs.filter(n => n.priority === pri && !n.read).length;
-    }
-
-    return {
-      total: userNotifs.length,
-      unread: userNotifs.filter(n => !n.read).length,
-      byCategory,
-      byPriority,
-    };
   }
 
-  getPreferences(userId: string): NotificationPreference[] {
-    return preferences.get(userId) ?? [...DEFAULT_PREFERENCES];
+  async markAllAsRead(userId: string): Promise<number> {
+    try {
+      const result = await prisma.notification.updateMany({
+        where: {
+          userId,
+          readAt: null,
+          title: { not: PREFERENCE_RECORD_TITLE },
+        },
+        data: {
+          readAt: new Date(),
+        },
+      });
+
+      return result.count;
+    } catch {
+      return 0;
+    }
   }
 
-  updatePreference(userId: string, category: NotificationCategory, update: Partial<NotificationPreference>): void {
-    const userPrefs = this.getPreferences(userId);
-    const idx = userPrefs.findIndex(p => p.category === category);
-    if (idx >= 0) {
-      userPrefs[idx] = { ...userPrefs[idx], ...update };
+  async getStats(userId: string): Promise<NotificationStats> {
+    try {
+      const records = await prisma.notification.findMany({
+        where: {
+          userId,
+          title: { not: PREFERENCE_RECORD_TITLE },
+        },
+        orderBy: { createdAt: 'desc' },
+      });
+
+      const notifications = records.map(mapNotificationRecord);
+      const byCategory = {} as Record<NotificationCategory, number>;
+      const byPriority = {} as Record<NotificationPriority, number>;
+
+      for (const cat of Object.keys(CATEGORY_LABELS) as NotificationCategory[]) {
+        byCategory[cat] = notifications.filter(notification => notification.category === cat && !notification.read).length;
+      }
+      for (const pri of ['low', 'normal', 'high', 'urgent'] as NotificationPriority[]) {
+        byPriority[pri] = notifications.filter(notification => notification.priority === pri && !notification.read).length;
+      }
+
+      return {
+        total: notifications.length,
+        unread: notifications.filter(notification => !notification.read).length,
+        byCategory,
+        byPriority,
+      };
+    } catch {
+      const emptyCategory = {} as Record<NotificationCategory, number>;
+      const emptyPriority = {} as Record<NotificationPriority, number>;
+      for (const cat of Object.keys(CATEGORY_LABELS) as NotificationCategory[]) {
+        emptyCategory[cat] = 0;
+      }
+      for (const pri of ['low', 'normal', 'high', 'urgent'] as NotificationPriority[]) {
+        emptyPriority[pri] = 0;
+      }
+
+      return {
+        total: 0,
+        unread: 0,
+        byCategory: emptyCategory,
+        byPriority: emptyPriority,
+      };
     }
-    preferences.set(userId, userPrefs);
+  }
+
+  async getPreferences(userId: string): Promise<NotificationPreference[]> {
+    try {
+      const record = await prisma.notification.findFirst({
+        where: {
+          userId,
+          title: PREFERENCE_RECORD_TITLE,
+        },
+        orderBy: { updatedAt: 'desc' },
+      });
+
+      if (!record) {
+        return cloneDefaultPreferences();
+      }
+
+      const metadata = safeParseJson<{ preferences?: NotificationPreference[] }>(record.metadata, {});
+      if (!metadata.preferences?.length) {
+        return cloneDefaultPreferences();
+      }
+
+      return metadata.preferences.map(preference => ({
+        ...preference,
+        channels: normalizeChannels(preference.channels),
+      }));
+    } catch {
+      return cloneDefaultPreferences();
+    }
+  }
+
+  async updatePreference(
+    userId: string,
+    category: NotificationCategory,
+    update: Partial<NotificationPreference>
+  ): Promise<void> {
+    try {
+      const userPrefs = await this.getPreferences(userId);
+      const idx = userPrefs.findIndex(preference => preference.category === category);
+      if (idx >= 0) {
+        userPrefs[idx] = {
+          ...userPrefs[idx],
+          ...update,
+          channels: update.channels ? normalizeChannels(update.channels) : userPrefs[idx].channels,
+        };
+      }
+
+      const existing = await prisma.notification.findFirst({
+        where: {
+          userId,
+          title: PREFERENCE_RECORD_TITLE,
+        },
+        orderBy: { updatedAt: 'desc' },
+      });
+
+      const metadata = JSON.stringify({ preferences: userPrefs });
+      if (existing) {
+        await prisma.notification.update({
+          where: { id: existing.id },
+          data: {
+            metadata,
+            body: 'notification-preferences',
+          },
+        });
+      } else {
+        await prisma.notification.create({
+          data: {
+            userId,
+            type: 'info',
+            title: PREFERENCE_RECORD_TITLE,
+            body: 'notification-preferences',
+            priority: 'low',
+            metadata,
+          },
+        });
+      }
+    } catch {
+      // Ignore preference persistence failures and fall back to defaults.
+    }
   }
 }
 
@@ -192,7 +402,7 @@ if (process.env.NODE_ENV !== 'production') {
 
 // --- Helper: Create common notification types ---
 
-export function notifyNewBooking(userId: string, guestName: string, propertyName: string, dates: string): Notification {
+export async function notifyNewBooking(userId: string, guestName: string, propertyName: string, dates: string): Promise<Notification> {
   return notificationService.send({
     userId,
     category: 'booking',
@@ -204,7 +414,7 @@ export function notifyNewBooking(userId: string, guestName: string, propertyName
   });
 }
 
-export function notifyCleaningAssigned(userId: string, propertyName: string, date: string): Notification {
+export async function notifyCleaningAssigned(userId: string, propertyName: string, date: string): Promise<Notification> {
   return notificationService.send({
     userId,
     category: 'cleaning',
@@ -216,7 +426,7 @@ export function notifyCleaningAssigned(userId: string, propertyName: string, dat
   });
 }
 
-export function notifyComplianceDeadline(userId: string, type: string, dueDate: string): Notification {
+export async function notifyComplianceDeadline(userId: string, type: string, dueDate: string): Promise<Notification> {
   return notificationService.send({
     userId,
     category: 'compliance',
@@ -228,7 +438,7 @@ export function notifyComplianceDeadline(userId: string, type: string, dueDate: 
   });
 }
 
-export function notifyMaintenanceIssue(userId: string, propertyName: string, issue: string): Notification {
+export async function notifyMaintenanceIssue(userId: string, propertyName: string, issue: string): Promise<Notification> {
   return notificationService.send({
     userId,
     category: 'maintenance',
@@ -240,7 +450,7 @@ export function notifyMaintenanceIssue(userId: string, propertyName: string, iss
   });
 }
 
-export function notifyNewReview(userId: string, propertyName: string, rating: number): Notification {
+export async function notifyNewReview(userId: string, propertyName: string, rating: number): Promise<Notification> {
   return notificationService.send({
     userId,
     category: 'review',
@@ -252,7 +462,7 @@ export function notifyNewReview(userId: string, propertyName: string, rating: nu
   });
 }
 
-export function notifyLowInventory(userId: string, itemName: string, propertyName: string): Notification {
+export async function notifyLowInventory(userId: string, itemName: string, propertyName: string): Promise<Notification> {
   return notificationService.send({
     userId,
     category: 'inventory',
