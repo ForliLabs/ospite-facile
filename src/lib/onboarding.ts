@@ -1,5 +1,5 @@
-// Feature 34: Onboarding Wizard Engine
-// Guided setup flow from signup to first booking-ready property
+import { importFromCsv, parseAirbnbCsv, type CsvImportResult, type ParsedCsvImportData } from "@/lib/csv-import";
+import { prisma } from "@/lib/prisma";
 
 export type OnboardingStep =
   | "welcome"
@@ -48,11 +48,89 @@ export interface OnboardingStepConfig {
   estimatedMinutes: number;
 }
 
+export interface OnboardingProgress extends OnboardingState {
+  isComplete: boolean;
+  meta: {
+    propertyCount: number;
+    bookingCount: number;
+    icalFeedCount: number;
+    templateCount: number;
+    complianceCount: number;
+    hasActivation: boolean;
+  };
+}
+
+export interface OnboardingMutationResult {
+  step: OnboardingStep;
+  summary: string;
+  entity?: unknown;
+  importResult?: CsvImportResult;
+  parsedData?: ParsedCsvImportData;
+}
+
+const ACTIVATION_TRIGGER = "onboarding_activated";
+const DEFAULT_COMPLIANCE_ITEMS = [
+  { label: "Codice CIN registrato", completed: true },
+  { label: "Credenziali Alloggiati Web configurate", completed: true },
+  { label: "Tassa di soggiorno registrata presso il comune", completed: true },
+];
+
+export const STANDARD_COMMUNICATION_TEMPLATES = [
+  {
+    name: "Conferma prenotazione",
+    trigger: "booking_confirmed",
+    channel: "email",
+    language: "it",
+    subject: "Prenotazione confermata per {{property_name}}",
+    body: "Ciao {{guest_name}}, la tua prenotazione per {{property_name}} dal {{check_in}} al {{check_out}} è confermata. Ti invieremo presto tutte le istruzioni utili.",
+  },
+  {
+    name: "Pre-arrivo 48h",
+    trigger: "pre_arrival_48h",
+    channel: "email",
+    language: "it",
+    subject: "Mancano 48 ore al tuo arrivo",
+    body: "Ciao {{guest_name}}, il tuo arrivo a {{property_name}} è vicino. Qui trovi parcheggio, check-in e riferimenti utili per il soggiorno.",
+  },
+  {
+    name: "Giorno del check-in",
+    trigger: "check_in_day",
+    channel: "whatsapp",
+    language: "it",
+    subject: "",
+    body: "Benvenuto {{guest_name}}! Oggi ti aspettiamo a {{property_name}}. Check-in dalle {{check_in_time}}.",
+  },
+  {
+    name: "Messaggio metà soggiorno",
+    trigger: "mid_stay",
+    channel: "whatsapp",
+    language: "it",
+    subject: "",
+    body: "Ciao {{guest_name}}, come procede il soggiorno a {{property_name}}? Se ti serve qualcosa rispondi pure a questo messaggio.",
+  },
+  {
+    name: "Promemoria checkout",
+    trigger: "checkout_reminder",
+    channel: "email",
+    language: "it",
+    subject: "Checkout di domani",
+    body: "Ti ricordiamo che il checkout da {{property_name}} è previsto domani entro le {{checkout_time}}. Grazie per aver soggiornato con noi.",
+  },
+  {
+    name: "Richiesta recensione",
+    trigger: "review_request",
+    channel: "email",
+    language: "it",
+    subject: "Com'è andato il soggiorno?",
+    body: "Grazie {{guest_name}} per aver scelto {{property_name}}. Se ti va, lasciaci una recensione: per noi è molto importante.",
+  },
+] as const;
+
 export const ONBOARDING_STEPS: OnboardingStepConfig[] = [
   {
     id: "welcome",
     title: "Benvenuto",
-    description: "Panoramica della piattaforma e obiettivi",
+    description: "Completa il profilo host e conferma il piano di lavoro",
     icon: "👋",
     required: true,
     estimatedMinutes: 1,
@@ -60,7 +138,7 @@ export const ONBOARDING_STEPS: OnboardingStepConfig[] = [
   {
     id: "property_details",
     title: "La tua proprietà",
-    description: "Aggiungi i dettagli della proprietà o importa da Airbnb",
+    description: "Aggiungi la prima proprietà o parti dai default per la Romagna",
     icon: "🏠",
     required: true,
     estimatedMinutes: 3,
@@ -68,7 +146,7 @@ export const ONBOARDING_STEPS: OnboardingStepConfig[] = [
   {
     id: "ical_setup",
     title: "Calendario",
-    description: "Collega i feed iCal da Airbnb, Booking.com e altri",
+    description: "Collega i feed iCal da Airbnb, Booking.com e altri canali",
     icon: "📅",
     required: false,
     estimatedMinutes: 2,
@@ -76,44 +154,200 @@ export const ONBOARDING_STEPS: OnboardingStepConfig[] = [
   {
     id: "tax_config",
     title: "Tassa di Soggiorno",
-    description: "Configura le regole fiscali del tuo comune",
+    description: "Configura la regola fiscale del comune per la tua prima proprietà",
     icon: "💰",
     required: true,
     estimatedMinutes: 1,
   },
   {
-    id: "cleaning_team",
-    title: "Team Pulizie",
-    description: "Aggiungi il tuo team di pulizia",
-    icon: "🧹",
-    required: false,
-    estimatedMinutes: 2,
-  },
-  {
-    id: "communication_templates",
-    title: "Messaggi",
-    description: "Scegli i modelli di comunicazione automatica",
-    icon: "💬",
-    required: false,
-    estimatedMinutes: 2,
-  },
-  {
     id: "compliance_checklist",
     title: "Compliance",
-    description: "Verifica i requisiti normativi",
+    description: "Salva CIN, Alloggiati Web e checklist normativa",
     icon: "✅",
     required: true,
     estimatedMinutes: 2,
   },
   {
+    id: "communication_templates",
+    title: "Messaggi",
+    description: "Installa i modelli standard per le comunicazioni automatiche",
+    icon: "💬",
+    required: false,
+    estimatedMinutes: 2,
+  },
+  {
+    id: "cleaning_team",
+    title: "Importa dati",
+    description: "Importa prenotazioni storiche da un CSV Airbnb",
+    icon: "📥",
+    required: false,
+    estimatedMinutes: 2,
+  },
+  {
     id: "review_launch",
     title: "Riepilogo",
-    description: "Rivedi la configurazione e avvia",
+    description: "Attiva l'onboarding e salva le automazioni iniziali",
     icon: "🚀",
     required: true,
     estimatedMinutes: 1,
   },
 ];
+
+class OnboardingError extends Error {
+  status: number;
+
+  constructor(message: string, status = 400) {
+    super(message);
+    this.status = status;
+  }
+}
+
+function parseJsonArray(value: string | null | undefined): string[] {
+  if (!value) return [];
+  try {
+    const parsed = JSON.parse(value) as unknown;
+    return Array.isArray(parsed) ? parsed.map((entry) => String(entry)) : [];
+  } catch {
+    return [];
+  }
+}
+
+function maxIsoDate(values: Array<Date | string | null | undefined>) {
+  const timestamps = values
+    .map((value) => (value instanceof Date ? value.getTime() : value ? new Date(value).getTime() : Number.NaN))
+    .filter((value) => !Number.isNaN(value));
+
+  if (timestamps.length === 0) {
+    return new Date().toISOString();
+  }
+
+  return new Date(Math.max(...timestamps)).toISOString();
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" ? (value as Record<string, unknown>) : {};
+}
+
+function asString(value: unknown) {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function asNumber(value: unknown, fallback: number) {
+  const parsed = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+function asStringArray(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.map((entry) => String(entry).trim()).filter(Boolean)
+    : [];
+}
+
+async function getUserProperty(userId: string, propertyId?: string) {
+  if (propertyId) {
+    const property = await prisma.property.findFirst({ where: { id: propertyId, userId } });
+    if (!property) {
+      throw new OnboardingError("Proprietà non trovata", 404);
+    }
+    return property;
+  }
+
+  return prisma.property.findFirst({ where: { userId }, orderBy: { createdAt: "asc" } });
+}
+
+async function ensureStandardTemplates() {
+  const templates = [];
+
+  for (const template of STANDARD_COMMUNICATION_TEMPLATES) {
+    const existing = await prisma.communicationTemplate.findFirst({
+      where: {
+        name: template.name,
+        trigger: template.trigger,
+        channel: template.channel,
+        language: template.language,
+      },
+    });
+
+    if (existing) {
+      templates.push(existing);
+      continue;
+    }
+
+    const created = await prisma.communicationTemplate.create({ data: template });
+    templates.push(created);
+  }
+
+  return templates;
+}
+
+async function ensureActivation(userId: string) {
+  const templates = await ensureStandardTemplates();
+  const defaultDelays: Record<string, number> = {
+    booking_confirmed: 0,
+    pre_arrival_48h: 48,
+    check_in_day: 8,
+    mid_stay: 24,
+    checkout_reminder: 18,
+    review_request: 20,
+  };
+
+  for (const template of templates) {
+    const existingRule = await prisma.communicationRule.findFirst({
+      where: { userId, templateId: template.id, trigger: template.trigger },
+    });
+
+    if (!existingRule) {
+      await prisma.communicationRule.create({
+        data: {
+          userId,
+          templateId: template.id,
+          trigger: template.trigger,
+          delayHours: defaultDelays[template.trigger] ?? 0,
+          isActive: true,
+        },
+      });
+    }
+  }
+
+  const activationRule = await prisma.communicationRule.findFirst({
+    where: { userId, trigger: ACTIVATION_TRIGGER },
+  });
+
+  if (activationRule) {
+    return activationRule;
+  }
+
+  return prisma.communicationRule.create({
+    data: {
+      userId,
+      templateId: templates[0]?.id ?? "onboarding-activation",
+      trigger: ACTIVATION_TRIGGER,
+      delayHours: 0,
+      isActive: true,
+    },
+  });
+}
+
+function inferImportedPropertyData(property: Awaited<ReturnType<typeof prisma.property.findFirst>>) {
+  if (!property) return {};
+
+  return {
+    name: property.name,
+    address: property.address,
+    city: property.city,
+    province: property.province,
+    description: property.description,
+    nightlyRate: property.nightlyRate,
+    weekendRate: property.weekendRate,
+    minNights: property.minNights,
+    cleaningFee: property.cleaningFee,
+    amenities: [],
+    photos: parseJsonArray(property.photos),
+    maxGuests: 4,
+    bedrooms: 1,
+    bathrooms: 1,
+  } satisfies Partial<PropertyImportData>;
+}
 
 export function createOnboardingState(): OnboardingState {
   return {
@@ -127,19 +361,19 @@ export function createOnboardingState(): OnboardingState {
 }
 
 export function getStepIndex(step: OnboardingStep): number {
-  return ONBOARDING_STEPS.findIndex(s => s.id === step);
+  return ONBOARDING_STEPS.findIndex((config) => config.id === step);
 }
 
 export function getNextStep(current: OnboardingStep): OnboardingStep | null {
-  const idx = getStepIndex(current);
-  if (idx < 0 || idx >= ONBOARDING_STEPS.length - 1) return null;
-  return ONBOARDING_STEPS[idx + 1].id;
+  const index = getStepIndex(current);
+  if (index < 0 || index >= ONBOARDING_STEPS.length - 1) return null;
+  return ONBOARDING_STEPS[index + 1].id;
 }
 
 export function getPreviousStep(current: OnboardingStep): OnboardingStep | null {
-  const idx = getStepIndex(current);
-  if (idx <= 0) return null;
-  return ONBOARDING_STEPS[idx - 1].id;
+  const index = getStepIndex(current);
+  if (index <= 0) return null;
+  return ONBOARDING_STEPS[index - 1].id;
 }
 
 export function getCompletionPercentage(state: OnboardingState): number {
@@ -150,11 +384,10 @@ export function getCompletionPercentage(state: OnboardingState): number {
 
 export function getEstimatedTimeRemaining(state: OnboardingState): number {
   return ONBOARDING_STEPS
-    .filter(s => !state.completedSteps.includes(s.id) && !state.skippedSteps.includes(s.id))
-    .reduce((sum, s) => sum + s.estimatedMinutes, 0);
+    .filter((step) => !state.completedSteps.includes(step.id) && !state.skippedSteps.includes(step.id))
+    .reduce((sum, step) => sum + step.estimatedMinutes, 0);
 }
 
-// Quick-start defaults for Romagna hosts
 export const ROMAGNA_DEFAULTS: Partial<PropertyImportData> = {
   province: "FC",
   city: "Forlì",
@@ -163,8 +396,14 @@ export const ROMAGNA_DEFAULTS: Partial<PropertyImportData> = {
   minNights: 2,
   cleaningFee: 35,
   amenities: [
-    "WiFi", "Aria condizionata", "Lavatrice", "Cucina",
-    "TV", "Ferro da stiro", "Asciugacapelli", "Parcheggio",
+    "WiFi",
+    "Aria condizionata",
+    "Lavatrice",
+    "Cucina",
+    "TV",
+    "Ferro da stiro",
+    "Asciugacapelli",
+    "Parcheggio",
   ],
 };
 
@@ -176,27 +415,21 @@ export function applyQuickStartDefaults(state: OnboardingState): OnboardingState
   };
 }
 
-// Simulated Airbnb listing scraper (URL → property data)
 export function parseAirbnbUrl(url: string): { valid: boolean; listingId?: string } {
-  const match = url.match(/airbnb\.[a-z]+\/rooms\/(\d+)/);
-  if (match) {
-    return { valid: true, listingId: match[1] };
-  }
-  return { valid: false };
+  const match = url.match(/airbnb\.[a-z.]+\/rooms\/(\d+)/i);
+  return match ? { valid: true, listingId: match[1] } : { valid: false };
 }
 
 export async function importFromAirbnbUrl(url: string): Promise<PropertyImportData | null> {
   const parsed = parseAirbnbUrl(url);
   if (!parsed.valid) return null;
 
-  // In production, this would scrape or use Airbnb API
-  // For now, returns a template that the user fills in
   return {
     name: `Proprietà Importata (Airbnb ${parsed.listingId})`,
     address: "",
-    city: "",
-    province: "",
-    description: "Proprietà importata da Airbnb — aggiorna i dettagli",
+    city: ROMAGNA_DEFAULTS.city ?? "Forlì",
+    province: ROMAGNA_DEFAULTS.province ?? "FC",
+    description: "Proprietà importata da Airbnb — aggiorna i dettagli anagrafici prima della pubblicazione.",
     nightlyRate: 0,
     weekendRate: 0,
     minNights: 1,
@@ -209,4 +442,377 @@ export async function importFromAirbnbUrl(url: string): Promise<PropertyImportDa
     importSource: "airbnb",
     importUrl: url,
   };
+}
+
+export async function getOnboardingProgress(userId: string): Promise<OnboardingProgress> {
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user) {
+    throw new OnboardingError("Utente non trovato", 404);
+  }
+
+  const properties = await prisma.property.findMany({
+    where: { userId },
+    include: { compliance: true },
+    orderBy: { createdAt: "asc" },
+  });
+  const propertyIds = properties.map((property) => property.id);
+  const municipalities = [...new Set(properties.map((property) => `${property.city}::${property.province}`))];
+
+  const [icalFeedCount, bookingCount, templateCount, activationRule, complianceItemsCount, taxRuleCount] = await Promise.all([
+    propertyIds.length > 0 ? prisma.iCalFeed.count({ where: { propertyId: { in: propertyIds } } }) : Promise.resolve(0),
+    propertyIds.length > 0 ? prisma.booking.count({ where: { propertyId: { in: propertyIds } } }) : Promise.resolve(0),
+    prisma.communicationTemplate.count(),
+    prisma.communicationRule.findFirst({ where: { userId, trigger: ACTIVATION_TRIGGER } }),
+    propertyIds.length > 0 ? prisma.complianceCheckItem.count({ where: { propertyId: { in: propertyIds }, completed: true } }) : Promise.resolve(0),
+    municipalities.length > 0
+      ? prisma.municipalityTaxRule.count({
+          where: {
+            isActive: true,
+            OR: municipalities.map((entry) => {
+              const [municipality, province] = entry.split("::");
+              return { municipality, province };
+            }),
+          },
+        })
+      : Promise.resolve(0),
+  ]);
+
+  const completedSteps: OnboardingStep[] = [];
+
+  if (user.name?.trim()) {
+    completedSteps.push("welcome");
+  }
+  if (properties.length > 0) {
+    completedSteps.push("property_details");
+  }
+  if (icalFeedCount > 0) {
+    completedSteps.push("ical_setup");
+  }
+  if (properties.length > 0 && taxRuleCount > 0) {
+    completedSteps.push("tax_config");
+  }
+  if (properties.some((property) => property.cinCode?.trim()) || complianceItemsCount > 0) {
+    completedSteps.push("compliance_checklist");
+  }
+  if (templateCount >= STANDARD_COMMUNICATION_TEMPLATES.length) {
+    completedSteps.push("communication_templates");
+  }
+  if (bookingCount > 0) {
+    completedSteps.push("cleaning_team");
+  }
+  if (activationRule) {
+    completedSteps.push("review_launch");
+  }
+
+  const skippedSteps = activationRule
+    ? ONBOARDING_STEPS.filter((step) => !step.required && !completedSteps.includes(step.id)).map((step) => step.id)
+    : [];
+
+  const currentStep = ONBOARDING_STEPS.find(
+    (step) => !completedSteps.includes(step.id) && !skippedSteps.includes(step.id)
+  )?.id ?? "review_launch";
+
+  const firstProperty = properties[0] ?? null;
+  const requiredSteps = ONBOARDING_STEPS.filter((step) => step.required).map((step) => step.id);
+  const isComplete = requiredSteps.every((step) => completedSteps.includes(step));
+
+  return {
+    currentStep,
+    completedSteps,
+    skippedSteps,
+    propertyData: inferImportedPropertyData(firstProperty),
+    startedAt: user.createdAt.toISOString(),
+    lastUpdatedAt: maxIsoDate([
+      user.updatedAt,
+      firstProperty?.updatedAt,
+      activationRule?.createdAt,
+    ]),
+    isComplete,
+    meta: {
+      propertyCount: properties.length,
+      bookingCount,
+      icalFeedCount,
+      templateCount,
+      complianceCount: complianceItemsCount,
+      hasActivation: Boolean(activationRule),
+    },
+  };
+}
+
+export async function isOnboardingComplete(userId: string): Promise<boolean> {
+  const progress = await getOnboardingProgress(userId);
+  return progress.isComplete;
+}
+
+export async function processOnboardingStep(
+  userId: string,
+  step: OnboardingStep,
+  payload: Record<string, unknown> = {}
+): Promise<OnboardingMutationResult> {
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user) {
+    throw new OnboardingError("Utente non trovato", 404);
+  }
+
+  switch (step) {
+    case "welcome": {
+      const updateData: { name?: string | null; image?: string | null; planTier?: string } = {};
+      const name = asString(payload.name);
+      const image = asString(payload.image);
+      const planTier = asString(payload.planTier);
+
+      if (name) updateData.name = name;
+      if (payload.image !== undefined) updateData.image = image || null;
+      if (planTier) updateData.planTier = planTier;
+
+      const updatedUser = Object.keys(updateData).length > 0
+        ? await prisma.user.update({ where: { id: userId }, data: updateData })
+        : user;
+
+      return {
+        step,
+        summary: "Profilo host aggiornato",
+        entity: { id: updatedUser.id, name: updatedUser.name, planTier: updatedUser.planTier },
+      };
+    }
+
+    case "property_details": {
+      const input = asRecord(payload.propertyData ?? payload);
+      const propertyName = asString(input.name);
+      if (!propertyName) {
+        throw new OnboardingError("Il nome della proprietà è obbligatorio");
+      }
+
+      const mergedDefaults = { ...ROMAGNA_DEFAULTS, ...input };
+      const propertyId = asString(input.propertyId);
+      const existingProperty = propertyId
+        ? await prisma.property.findFirst({ where: { id: propertyId, userId } })
+        : await prisma.property.findFirst({ where: { userId, name: propertyName } });
+
+      const channels = input.importSource
+        ? JSON.stringify([{ source: asString(input.importSource), url: asString(input.importUrl) }])
+        : existingProperty?.channels;
+
+      const propertyData = {
+        userId,
+        name: propertyName,
+        address: asString(mergedDefaults.address),
+        city: asString(mergedDefaults.city) || String(ROMAGNA_DEFAULTS.city),
+        province: asString(mergedDefaults.province) || String(ROMAGNA_DEFAULTS.province),
+        description: asString(mergedDefaults.description),
+        nightlyRate: asNumber(mergedDefaults.nightlyRate, ROMAGNA_DEFAULTS.nightlyRate ?? 85),
+        weekendRate: asNumber(mergedDefaults.weekendRate, ROMAGNA_DEFAULTS.weekendRate ?? 100),
+        minNights: Math.max(1, Math.round(asNumber(mergedDefaults.minNights, ROMAGNA_DEFAULTS.minNights ?? 2))),
+        cleaningFee: asNumber(mergedDefaults.cleaningFee, ROMAGNA_DEFAULTS.cleaningFee ?? 35),
+        photos: JSON.stringify(asStringArray(mergedDefaults.photos)),
+        channels,
+      };
+
+      const property = existingProperty
+        ? await prisma.property.update({ where: { id: existingProperty.id }, data: propertyData })
+        : await prisma.property.create({ data: propertyData });
+
+      return {
+        step,
+        summary: existingProperty ? "Proprietà aggiornata" : "Prima proprietà creata",
+        entity: property,
+      };
+    }
+
+    case "ical_setup": {
+      const property = await getUserProperty(userId, asString(payload.propertyId) || undefined);
+      if (!property) {
+        throw new OnboardingError("Aggiungi prima una proprietà");
+      }
+
+      const feeds = Array.isArray(payload.feeds)
+        ? payload.feeds
+            .map((entry) => asRecord(entry))
+            .map((entry) => ({
+              channel: asString(entry.channel) || "Other",
+              direction: asString(entry.direction) || "import",
+              feedUrl: asString(entry.feedUrl),
+            }))
+            .filter((entry) => entry.feedUrl)
+        : [
+            { channel: "Airbnb", direction: "import", feedUrl: asString(payload.airbnbUrl) },
+            { channel: "Booking.com", direction: "import", feedUrl: asString(payload.bookingUrl) },
+            { channel: "Vrbo", direction: "import", feedUrl: asString(payload.vrboUrl) },
+          ].filter((entry) => entry.feedUrl);
+
+      if (feeds.length === 0) {
+        throw new OnboardingError("Fornisci almeno un feed iCal valido");
+      }
+
+      const syncedFeeds = [];
+      for (const feed of feeds) {
+        const existingFeed = await prisma.iCalFeed.findFirst({
+          where: {
+            propertyId: property.id,
+            channel: feed.channel,
+            direction: feed.direction,
+          },
+        });
+
+        const savedFeed = existingFeed
+          ? await prisma.iCalFeed.update({
+              where: { id: existingFeed.id },
+              data: { feedUrl: feed.feedUrl, syncStatus: "idle", errorMsg: null },
+            })
+          : await prisma.iCalFeed.create({
+              data: {
+                propertyId: property.id,
+                channel: feed.channel,
+                direction: feed.direction,
+                feedUrl: feed.feedUrl,
+                syncStatus: "idle",
+              },
+            });
+
+        syncedFeeds.push(savedFeed);
+      }
+
+      return {
+        step,
+        summary: `${syncedFeeds.length} feed iCal collegati`,
+        entity: syncedFeeds,
+      };
+    }
+
+    case "tax_config": {
+      const property = await getUserProperty(userId, asString(payload.propertyId) || undefined);
+      const municipality = asString(payload.municipality) || property?.city || "Forlì";
+      const province = asString(payload.province) || property?.province || "FC";
+      const ruleInput = {
+        municipality,
+        province,
+        ratePerPerson: asNumber(payload.ratePerPerson, municipality === "Cesena" ? 2.5 : municipality === "Bertinoro" ? 1.5 : municipality === "Cesenatico" ? 2.2 : 2),
+        maxNights: Math.max(1, Math.round(asNumber(payload.maxNights, 7))),
+        childExemptAge: Math.max(0, Math.round(asNumber(payload.childExemptAge, 14))),
+        isActive: payload.isActive === false ? false : true,
+      };
+
+      const existingRule = await prisma.municipalityTaxRule.findFirst({
+        where: { municipality, province },
+      });
+
+      const rule = existingRule
+        ? await prisma.municipalityTaxRule.update({ where: { id: existingRule.id }, data: ruleInput })
+        : await prisma.municipalityTaxRule.create({ data: ruleInput });
+
+      return {
+        step,
+        summary: `Regola tassa di soggiorno salvata per ${municipality}`,
+        entity: rule,
+      };
+    }
+
+    case "compliance_checklist": {
+      const property = await getUserProperty(userId, asString(payload.propertyId) || undefined);
+      if (!property) {
+        throw new OnboardingError("Aggiungi prima una proprietà");
+      }
+
+      const cinCode = asString(payload.cinCode) || property.cinCode || `IT${property.province}AUTO${property.id.slice(-6).toUpperCase()}`;
+      const cinStatus = asString(payload.cinStatus) || property.cinStatus || "Registrato";
+      const istatStatus = asString(payload.istatStatus) || property.istatStatus || "Da inviare";
+      const checklistInput = Array.isArray(payload.checklist)
+        ? payload.checklist.map((entry) => ({
+            label: asString(asRecord(entry).label),
+            completed: Boolean(asRecord(entry).completed),
+          }))
+        : DEFAULT_COMPLIANCE_ITEMS;
+
+      const updatedProperty = await prisma.property.update({
+        where: { id: property.id },
+        data: { cinCode, cinStatus, istatStatus },
+      });
+
+      await prisma.compliance.upsert({
+        where: { propertyId: property.id },
+        update: { cinCode, cinStatus, istatStatus },
+        create: {
+          propertyId: property.id,
+          cinCode,
+          cinStatus,
+          istatStatus,
+        },
+      });
+
+      for (const item of checklistInput.filter((entry) => entry.label)) {
+        const existingItem = await prisma.complianceCheckItem.findFirst({
+          where: { propertyId: property.id, label: item.label },
+        });
+
+        if (existingItem) {
+          await prisma.complianceCheckItem.update({
+            where: { id: existingItem.id },
+            data: { completed: item.completed },
+          });
+        } else {
+          await prisma.complianceCheckItem.create({
+            data: { propertyId: property.id, label: item.label, completed: item.completed },
+          });
+        }
+      }
+
+      return {
+        step,
+        summary: "Compliance della proprietà aggiornata",
+        entity: updatedProperty,
+      };
+    }
+
+    case "communication_templates": {
+      const templates = await ensureStandardTemplates();
+      return {
+        step,
+        summary: `${templates.length} template standard disponibili`,
+        entity: templates,
+      };
+    }
+
+    case "cleaning_team": {
+      const parsedData = payload.parsedData && typeof payload.parsedData === "object"
+        ? (payload.parsedData as ParsedCsvImportData)
+        : parseAirbnbCsv(asString(payload.csvContent));
+
+      if (parsedData.bookings.length === 0) {
+        throw new OnboardingError(parsedData.errors[0] ?? "Nessuna prenotazione valida trovata nel CSV");
+      }
+
+      const importResult = await importFromCsv(userId, parsedData);
+      return {
+        step,
+        summary: `${importResult.createdBookings + importResult.updatedBookings} prenotazioni importate`,
+        parsedData,
+        importResult,
+      };
+    }
+
+    case "review_launch": {
+      const progress = await getOnboardingProgress(userId);
+      const missingRequired = ONBOARDING_STEPS.filter(
+        (config) => config.required && config.id !== "review_launch" && !progress.completedSteps.includes(config.id)
+      ).map((config) => config.title);
+
+      if (missingRequired.length > 0) {
+        throw new OnboardingError(`Completare prima i passaggi obbligatori: ${missingRequired.join(", ")}`, 409);
+      }
+
+      const activation = await ensureActivation(userId);
+      return {
+        step,
+        summary: "Onboarding attivato con successo",
+        entity: activation,
+      };
+    }
+
+    default:
+      throw new OnboardingError("Passaggio onboarding non supportato", 400);
+  }
+}
+
+export function getOnboardingErrorStatus(error: unknown) {
+  return error instanceof OnboardingError ? error.status : 500;
 }

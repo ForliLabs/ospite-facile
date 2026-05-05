@@ -12,7 +12,7 @@ import {
   type OnboardingState,
   type OnboardingStep,
   type PropertyImportData,
-} from "@/lib/onboarding";
+} from "@/lib/onboarding-client";
 
 export default function OnboardingPage() {
   const [state, setState] = useState<OnboardingState>(createOnboardingState());
@@ -289,9 +289,12 @@ export default function OnboardingPage() {
 
           {state.currentStep === "cleaning_team" && (
             <div className="space-y-4">
-              <p className="text-gray-700">Aggiungi i membri del tuo team di pulizia per assegnare i task automaticamente.</p>
+              <p className="text-gray-700">Importa le prenotazioni esistenti da un CSV Airbnb per partire subito con dati reali.</p>
               <div className="p-4 bg-gray-50 rounded-lg">
-                <p className="text-sm text-gray-600">Puoi aggiungere il team pulizie anche dopo, dalla sezione Pulizie del dashboard.</p>
+                <p className="text-sm text-gray-600">
+                  L&apos;import CSV è disponibile via API e può essere eseguito anche più tardi dal dashboard,
+                  creando automaticamente le proprietà mancanti e associando le prenotazioni importate.
+                </p>
               </div>
             </div>
           )}
