@@ -18,11 +18,11 @@ export async function GET(request: Request) {
     const webhookId = searchParams.get("webhookId");
 
     if (webhookId) {
-      const deliveries = getWebhookDeliveries(webhookId);
+      const deliveries = await getWebhookDeliveries(webhookId);
       return Response.json({ deliveries });
     }
 
-    return Response.json(getUserWebhooks(session.userId));
+    return Response.json(await getUserWebhooks(session.userId));
   } catch {
     return Response.json({ error: "Errore interno" }, { status: 500 });
   }
@@ -44,7 +44,7 @@ export async function POST(request: Request) {
       return Response.json({ error: "url e events sono obbligatori" }, { status: 400 });
     }
 
-    const webhook = createWebhookSubscription(session.userId, url, events);
+    const webhook = await createWebhookSubscription(session.userId, url, events);
     return Response.json(webhook, { status: 201 });
   } catch {
     return Response.json({ error: "Errore interno" }, { status: 500 });
@@ -59,7 +59,7 @@ export async function DELETE(request: Request) {
     }
 
     const { webhookId } = await request.json();
-    const success = deleteWebhook(webhookId, session.userId);
+    const success = await deleteWebhook(webhookId, session.userId);
     return Response.json({ success });
   } catch {
     return Response.json({ error: "Errore interno" }, { status: 500 });

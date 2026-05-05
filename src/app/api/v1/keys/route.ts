@@ -8,7 +8,7 @@ export async function GET() {
       return Response.json({ error: "Non autenticato" }, { status: 401 });
     }
 
-    return Response.json(getUserApiKeys(session.userId));
+    return Response.json(await getUserApiKeys(session.userId));
   } catch {
     return Response.json({ error: "Errore interno" }, { status: 500 });
   }
@@ -30,7 +30,7 @@ export async function POST(request: Request) {
       return Response.json({ error: "name è obbligatorio" }, { status: 400 });
     }
 
-    const apiKey = generateApiKey(session.userId, name, permissions ?? []);
+    const apiKey = await generateApiKey(session.userId, name, permissions ?? []);
     return Response.json(apiKey, { status: 201 });
   } catch {
     return Response.json({ error: "Errore interno" }, { status: 500 });
@@ -45,7 +45,7 @@ export async function DELETE(request: Request) {
     }
 
     const { keyId } = await request.json();
-    const success = revokeApiKey(keyId, session.userId);
+    const success = await revokeApiKey(keyId, session.userId);
     return Response.json({ success });
   } catch {
     return Response.json({ error: "Errore interno" }, { status: 500 });

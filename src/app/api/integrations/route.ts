@@ -3,7 +3,7 @@ import { integrationBus, getDeadLetterQueue, resolveDeadLetterEntry } from "@/li
 export async function GET() {
   try {
     const health = await integrationBus.healthCheckAll();
-    const deadLetters = getDeadLetterQueue();
+    const deadLetters = await getDeadLetterQueue();
 
     return Response.json({
       integrations: health,
@@ -23,7 +23,7 @@ export async function PATCH(request: Request) {
     const { deadLetterId, action } = await request.json();
 
     if (action === 'resolve' && deadLetterId) {
-      const resolved = resolveDeadLetterEntry(deadLetterId);
+      const resolved = await resolveDeadLetterEntry(deadLetterId);
       return Response.json({ resolved });
     }
 
