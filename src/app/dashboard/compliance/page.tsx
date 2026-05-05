@@ -1,9 +1,24 @@
+import { StatusBadge } from "@/components/ui";
 import {
   bookings,
   complianceByProperty,
   formatCurrency,
   getPropertyName,
+  type DocumentStatus,
+  type FilingStatus,
 } from "@/lib/data";
+
+const filingVariants: Record<FilingStatus, "success" | "warning" | "info"> = {
+  Inviato: "success",
+  "Da inviare": "warning",
+  Programmato: "info",
+};
+
+const documentVariants: Record<DocumentStatus, "success" | "warning" | "error"> = {
+  Ricevuti: "success",
+  "Da verificare": "warning",
+  Mancanti: "error",
+};
 
 export default function CompliancePage() {
   return (
@@ -21,12 +36,14 @@ export default function CompliancePage() {
             <p className="text-sm text-slate-500">{getPropertyName(item.propertyId)}</p>
             <h2 className="mt-2 text-lg font-semibold text-slate-900">Stato codice CIN</h2>
             <div className="mt-4 rounded-2xl bg-emerald-50 px-4 py-4 text-emerald-700">
-              <p className="text-sm font-semibold">✓ Registrato</p>
-              <p className="mt-1 text-sm">{item.cinCode}</p>
+              <StatusBadge label={item.cinStatus} variant={item.cinStatus === "Registrato" ? "success" : "warning"} dot />
+              <p className="mt-2 text-sm">{item.cinCode}</p>
             </div>
             <div className="mt-4 rounded-2xl bg-slate-50 px-4 py-4 text-sm text-slate-600">
               <p>Stato invio ISTAT</p>
-              <p className="mt-1 font-semibold text-slate-900">{item.istatStatus}</p>
+              <div className="mt-2">
+                <StatusBadge label={item.istatStatus} variant={item.istatStatus === "Inviato" ? "success" : "warning"} />
+              </div>
             </div>
           </article>
         ))}
@@ -45,9 +62,9 @@ export default function CompliancePage() {
                   <p className="font-medium text-slate-900">{booking.guestName}</p>
                   <p className="text-sm text-slate-500">{getPropertyName(booking.propertyId)}</p>
                 </div>
-                <div className="text-sm text-slate-600">
-                  <p>{booking.alloggiatiStatus}</p>
-                  <p className="text-slate-400">Documenti: {booking.documents}</p>
+                <div className="flex flex-wrap items-center gap-2 text-sm text-slate-600">
+                  <StatusBadge label={booking.alloggiatiStatus} variant={filingVariants[booking.alloggiatiStatus]} />
+                  <StatusBadge label={`Documenti: ${booking.documents}`} variant={documentVariants[booking.documents]} />
                 </div>
               </div>
             ))}
@@ -80,9 +97,7 @@ export default function CompliancePage() {
                   {item.safetyChecklist.map((check) => (
                     <div key={check.label} className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2">
                       <span>{check.label}</span>
-                      <span className={check.completed ? "font-semibold text-emerald-600" : "font-semibold text-amber-600"}>
-                        {check.completed ? "OK" : "Verifica"}
-                      </span>
+                      <StatusBadge label={check.completed ? "OK" : "Verifica"} variant={check.completed ? "success" : "warning"} />
                     </div>
                   ))}
                 </div>

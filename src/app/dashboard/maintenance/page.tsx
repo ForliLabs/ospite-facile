@@ -1,16 +1,16 @@
+"use client";
+
+import { DataTable, StatusBadge, type Column } from "@/components/ui";
 import {
   getCategoryLabel,
   getUrgencyLabel,
-  getUrgencyColor,
   getStatusLabel,
-  getStatusColor,
   DEFAULT_PREVENTIVE_TASKS,
   CATEGORY_ICONS,
 } from "@/lib/maintenance-tracker";
 import type { MaintenanceCategory, MaintenanceUrgency, MaintenanceStatus } from "@/lib/maintenance-tracker";
 import { getPropertyName, properties } from "@/lib/data";
 
-// Sample tickets for demo
 const sampleTickets = [
   {
     id: "mt-1",
@@ -57,9 +57,106 @@ const sampleVendors = [
   { name: "Clima Tech Forlì", specialty: "Tecnico climatizzazione", phone: "0543 345678", rating: 4.9, totalJobs: 5 },
 ];
 
+type TicketRow = Record<string, unknown> & {
+  id: string;
+  title: string;
+  propertyName: string;
+  reportedBy: string;
+  category: MaintenanceCategory;
+  categoryLabel: string;
+  urgency: MaintenanceUrgency;
+  urgencyLabel: string;
+  status: MaintenanceStatus;
+  statusLabel: string;
+  estimatedCost: number;
+  estimatedCostLabel: string;
+  createdAt: string;
+  description: string;
+};
+
+const urgencyVariants: Record<MaintenanceUrgency, "neutral" | "info" | "warning" | "error"> = {
+  low: "neutral",
+  normal: "info",
+  high: "warning",
+  emergency: "error",
+};
+
+const statusVariants: Record<MaintenanceStatus, "error" | "warning" | "info" | "success" | "neutral"> = {
+  open: "error",
+  assigned: "warning",
+  in_progress: "info",
+  resolved: "success",
+  closed: "neutral",
+};
+
+const ticketColumns: Column<TicketRow>[] = [
+  {
+    key: "title",
+    header: "Ticket",
+    sortable: true,
+    render: (row) => (
+      <div>
+        <p className="font-semibold text-slate-900">{row.title}</p>
+        <p className="mt-1 text-xs text-slate-500">{row.propertyName} · Segnalato da {row.reportedBy}</p>
+        <p className="mt-2 text-xs text-slate-500">{row.description}</p>
+      </div>
+    ),
+  },
+  {
+    key: "categoryLabel",
+    header: "Categoria",
+    sortable: true,
+    render: (row) => (
+      <div className="flex items-center gap-2">
+        <span className="text-base">{CATEGORY_ICONS[row.category]}</span>
+        <span>{row.categoryLabel}</span>
+      </div>
+    ),
+  },
+  {
+    key: "urgencyLabel",
+    header: "Urgenza",
+    sortable: true,
+    render: (row) => <StatusBadge label={row.urgencyLabel} variant={urgencyVariants[row.urgency]} dot />,
+  },
+  {
+    key: "statusLabel",
+    header: "Stato",
+    sortable: true,
+    render: (row) => <StatusBadge label={row.statusLabel} variant={statusVariants[row.status]} />,
+  },
+  {
+    key: "estimatedCost",
+    header: "Costo stimato",
+    sortable: true,
+    render: (row) => row.estimatedCostLabel,
+  },
+  {
+    key: "createdAt",
+    header: "Creato",
+    sortable: true,
+  },
+];
+
 export default function MaintenancePage() {
   const openTickets = sampleTickets.filter((t) => t.status !== "resolved" && t.status !== "closed").length;
   const totalCost = sampleTickets.reduce((sum, t) => sum + (t.estimatedCost ?? 0), 0);
+  const ticketRows: TicketRow[] = sampleTickets.map((ticket) => ({
+    id: ticket.id,
+    title: ticket.title,
+    propertyName: getPropertyName(ticket.propertyId),
+    reportedBy: ticket.reportedBy,
+    category: ticket.category,
+    categoryLabel: getCategoryLabel(ticket.category),
+    urgency: ticket.urgency,
+    urgencyLabel: getUrgencyLabel(ticket.urgency),
+    status: ticket.status,
+    statusLabel: getStatusLabel(ticket.status),
+    estimatedCost: ticket.estimatedCost,
+    estimatedCostLabel: `€${ticket.estimatedCost}`,
+    createdAt: ticket.createdAt,
+    description: ticket.description,
+  }));
 
   return (
     <div className="space-y-8">
@@ -70,7 +167,6 @@ export default function MaintenancePage() {
         </p>
       </div>
 
-      {/* Stats */}
       <section className="grid gap-4 md:grid-cols-3">
         <div className="rounded-3xl border border-indigo-100 bg-white p-6 shadow-sm">
           <p className="text-sm font-medium text-slate-500">Ticket aperti</p>
@@ -87,43 +183,19 @@ export default function MaintenancePage() {
         </div>
       </section>
 
-      {/* Active Tickets */}
       <section className="rounded-3xl border border-indigo-100 bg-white p-6 shadow-sm">
         <h2 className="text-lg font-semibold text-slate-900">Ticket attivi</h2>
-        <div className="mt-4 space-y-3">
-          {sampleTickets.map((ticket) => (
-            <article key={ticket.id} className="rounded-2xl border border-slate-100 p-4">
-              <div className="flex items-start justify-between">
-                <div className="flex items-center gap-3">
-                  <span className="text-2xl">{CATEGORY_ICONS[ticket.category]}</span>
-                  <div>
-                    <h3 className="font-semibold text-slate-900">{ticket.title}</h3>
-                    <p className="text-xs text-slate-500">
-                      {getPropertyName(ticket.propertyId)} · Segnalato da {ticket.reportedBy}
-                    </p>
-                  </div>
-                </div>
-                <div className="flex gap-2">
-                  <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${getUrgencyColor(ticket.urgency)}`}>
-                    {getUrgencyLabel(ticket.urgency)}
-                  </span>
-                  <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${getStatusColor(ticket.status)}`}>
-                    {getStatusLabel(ticket.status)}
-                  </span>
-                </div>
-              </div>
-              <p className="mt-2 text-sm text-slate-600">{ticket.description}</p>
-              <div className="mt-3 flex items-center gap-4 text-xs text-slate-500">
-                <span>Categoria: {getCategoryLabel(ticket.category)}</span>
-                <span>Costo stimato: €{ticket.estimatedCost}</span>
-                <span>Creato: {ticket.createdAt}</span>
-              </div>
-            </article>
-          ))}
+        <div className="mt-4">
+          <DataTable<TicketRow>
+            columns={ticketColumns}
+            data={ticketRows}
+            rowKey={(row) => row.id}
+            searchable
+            searchPlaceholder="Cerca ticket, proprietà o categoria..."
+          />
         </div>
       </section>
 
-      {/* Vendors & Preventive */}
       <section className="grid gap-6 xl:grid-cols-2">
         <div className="rounded-3xl border border-indigo-100 bg-white p-6 shadow-sm">
           <h2 className="text-lg font-semibold text-slate-900">Fornitori</h2>

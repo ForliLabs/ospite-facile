@@ -2,13 +2,16 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { cn } from "@/lib/utils";
 import { type ReactNode } from "react";
+import { LocaleSwitcher } from "@/components/locale-switcher";
+import { useTranslation } from "@/lib/i18n/client";
+import { cn } from "@/lib/utils";
 
 interface SidebarItem {
-  label: string;
   href: string;
   icon: ReactNode;
+  label?: string;
+  labelKey?: string;
 }
 
 interface DashboardLayoutProps {
@@ -19,6 +22,7 @@ interface DashboardLayoutProps {
 
 export function DashboardShell({ brand, items, children }: DashboardLayoutProps) {
   const pathname = usePathname();
+  const { t } = useTranslation();
 
   return (
     <div className="flex min-h-screen bg-slate-50">
@@ -28,11 +32,17 @@ export function DashboardShell({ brand, items, children }: DashboardLayoutProps)
             <Link href="/dashboard" className="text-lg font-bold text-indigo-950">
               {brand}
             </Link>
-            <p className="mt-1 text-sm text-slate-500">Affitti brevi senza stress</p>
+            <p className="mt-1 text-sm text-slate-500">{t("common.tagline")}</p>
+            <LocaleSwitcher className="mt-4" />
           </div>
           <nav className="flex-1 space-y-1 px-3 py-4">
             {items.map((item) => {
-              const isActive = pathname === item.href || pathname.startsWith(item.href + "/");
+              const isActive =
+                item.href === "/dashboard"
+                  ? pathname === item.href
+                  : pathname === item.href || pathname.startsWith(item.href + "/");
+              const label = item.labelKey ? t(item.labelKey) : item.label ?? item.href;
+
               return (
                 <Link
                   key={item.href}
@@ -45,7 +55,7 @@ export function DashboardShell({ brand, items, children }: DashboardLayoutProps)
                   )}
                 >
                   <span className="h-5 w-5">{item.icon}</span>
-                  {item.label}
+                  {label}
                 </Link>
               );
             })}
@@ -54,6 +64,17 @@ export function DashboardShell({ brand, items, children }: DashboardLayoutProps)
       </aside>
 
       <main className="flex-1 overflow-y-auto">
+        <header className="border-b border-indigo-100 bg-white lg:hidden">
+          <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-4 sm:px-6">
+            <div>
+              <Link href="/dashboard" className="text-lg font-bold text-indigo-950">
+                {brand}
+              </Link>
+              <p className="mt-1 text-sm text-slate-500">{t("common.tagline")}</p>
+            </div>
+            <LocaleSwitcher className="shrink-0" />
+          </div>
+        </header>
         <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">{children}</div>
       </main>
     </div>

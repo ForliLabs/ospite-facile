@@ -1,7 +1,33 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { ALL_PERMISSIONS, WEBHOOK_EVENT_DESCRIPTIONS, type ApiPermission, type WebhookEventType } from "@/lib/api-gateway";
+import { DataTable, StatusBadge, TableSkeleton, type Column } from "@/components/ui";
+import type { ApiPermission, WebhookEventType } from "@/lib/api-gateway";
+
+const WEBHOOK_EVENT_DESCRIPTIONS: Record<WebhookEventType, string> = {
+  "booking.created": "Nuova prenotazione creata",
+  "booking.updated": "Prenotazione aggiornata",
+  "booking.canceled": "Prenotazione cancellata",
+  "guest.checked_in": "Ospite ha fatto check-in",
+  "guest.checked_out": "Ospite ha fatto check-out",
+  "property.updated": "Proprietà aggiornata",
+  "cleaning.completed": "Pulizia completata",
+  "review.received": "Nuova recensione ricevuta",
+  "compliance.deadline": "Scadenza compliance in avvicinamento",
+};
+
+const ALL_PERMISSIONS: { value: ApiPermission; label: string }[] = [
+  { value: "properties:read", label: "Proprietà (lettura)" },
+  { value: "properties:write", label: "Proprietà (scrittura)" },
+  { value: "bookings:read", label: "Prenotazioni (lettura)" },
+  { value: "bookings:write", label: "Prenotazioni (scrittura)" },
+  { value: "availability:read", label: "Disponibilità (lettura)" },
+  { value: "pricing:read", label: "Prezzi (lettura)" },
+  { value: "pricing:write", label: "Prezzi (scrittura)" },
+  { value: "compliance:read", label: "Compliance (lettura)" },
+  { value: "guests:read", label: "Ospiti (lettura)" },
+  { value: "webhooks:manage", label: "Webhook (gestione)" },
+];
 
 interface ApiKeyDisplay {
   id: string;
@@ -23,6 +49,53 @@ interface WebhookDisplay {
   lastDeliveredAt?: string;
   secret: string;
 }
+
+type ApiKeyRow = Record<string, unknown> & {
+  id: string;
+  name: string;
+  prefix: string;
+  permissionsCount: number;
+  permissionsSummary: string;
+  rateLimit: number;
+  statusLabel: string;
+  isActive: boolean;
+  lastUsedLabel: string;
+  createdAtLabel: string;
+};
+
+const keyColumns: Column<ApiKeyRow>[] = [
+  {
+    key: "name",
+    header: "Nome",
+    sortable: true,
+    render: (row) => (
+      <div>
+        <p className="font-medium text-slate-900">{row.name}</p>
+        <p className="text-xs font-mono text-slate-500">{row.prefix}...</p>
+      </div>
+    ),
+  },
+  {
+    key: "permissionsCount",
+    header: "Permessi",
+    sortable: true,
+    render: (row) => (
+      <div>
+        <p className="font-medium text-slate-900">{row.permissionsCount}</p>
+        <p className="text-xs text-slate-500">{row.permissionsSummary}</p>
+      </div>
+    ),
+  },
+  { key: "rateLimit", header: "Rate limit", sortable: true },
+  {
+    key: "statusLabel",
+    header: "Stato",
+    sortable: true,
+    render: (row) => <StatusBadge label={row.statusLabel} variant={row.isActive ? "success" : "error"} dot={row.isActive} />,
+  },
+  { key: "lastUsedLabel", header: "Ultimo uso", sortable: true },
+  { key: "createdAtLabel", header: "Creata il", sortable: true },
+];
 
 export default function ApiGatewayPage() {
   const [keys, setKeys] = useState<ApiKeyDisplay[]>([]);
@@ -102,14 +175,25 @@ export default function ApiGatewayPage() {
 
   if (loading) {
     return (
-      <div className="p-6">
-        <div className="animate-pulse space-y-4">
-          <div className="h-8 bg-gray-200 rounded w-1/3" />
-          <div className="h-32 bg-gray-200 rounded" />
-        </div>
+      <div className="p-6 space-y-4">
+        <div className="h-8 w-1/3 animate-pulse rounded bg-gray-200" />
+        <TableSkeleton rows={6} cols={5} />
       </div>
     );
   }
+
+  const keyRows: ApiKeyRow[] = keys.map((key) => ({
+    id: key.id,
+    name: key.name,
+    prefix: key.prefix,
+    permissionsCount: key.permissions.length,
+    permissionsSummary: key.permissions.join(", "),
+    rateLimit: key.rateLimit,
+    statusLabel: key.isActive ? "Attiva" : "Revocata",
+    isActive: key.isActive,
+    lastUsedLabel: key.lastUsedAt ? new Date(key.lastUsedAt).toLocaleDateString("it-IT") : "—",
+    createdAtLabel: new Date(key.createdAt).toLocaleDateString("it-IT"),
+  }));
 
   return (
     <div className="p-6 space-y-8">
@@ -127,7 +211,6 @@ export default function ApiGatewayPage() {
         </a>
       </div>
 
-      {/* API Keys */}
       <div>
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-lg font-semibold">API Keys</h2>
@@ -139,7 +222,6 @@ export default function ApiGatewayPage() {
           </button>
         </div>
 
-        {/* New Key Warning */}
         {newKeyValue && (
           <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4 mb-4">
             <p className="text-sm font-medium text-yellow-800 mb-1">⚠️ Copia la chiave — non verrà mostrata di nuovo</p>
@@ -169,18 +251,18 @@ export default function ApiGatewayPage() {
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Permessi</label>
                 <div className="grid grid-cols-2 gap-2">
-                  {ALL_PERMISSIONS.map(p => (
-                    <label key={p.value} className="flex items-center gap-2 text-sm">
+                  {ALL_PERMISSIONS.map((permission) => (
+                    <label key={permission.value} className="flex items-center gap-2 text-sm">
                       <input
                         type="checkbox"
-                        checked={newKeyPerms.includes(p.value)}
+                        checked={newKeyPerms.includes(permission.value)}
                         onChange={(e) => {
-                          if (e.target.checked) setNewKeyPerms(prev => [...prev, p.value]);
-                          else setNewKeyPerms(prev => prev.filter(x => x !== p.value));
+                          if (e.target.checked) setNewKeyPerms((prev) => [...prev, permission.value]);
+                          else setNewKeyPerms((prev) => prev.filter((value) => value !== permission.value));
                         }}
                         className="rounded"
                       />
-                      {p.label}
+                      {permission.label}
                     </label>
                   ))}
                 </div>
@@ -198,39 +280,35 @@ export default function ApiGatewayPage() {
         {keys.length === 0 ? (
           <p className="text-gray-500 text-sm">Nessuna API key creata</p>
         ) : (
-          <div className="space-y-2">
-            {keys.map((key) => (
-              <div key={key.id} className="bg-white rounded-lg border p-4 flex items-center justify-between">
-                <div>
-                  <p className="font-medium text-sm">{key.name}</p>
-                  <p className="text-xs text-gray-500 font-mono">{key.prefix}...</p>
-                  <p className="text-xs text-gray-400">
-                    {key.permissions.length} permessi • {key.rateLimit} req/min
-                    {key.lastUsedAt && ` • Ultimo uso: ${new Date(key.lastUsedAt).toLocaleDateString("it-IT")}`}
-                  </p>
+          <div className="space-y-4">
+            <DataTable<ApiKeyRow>
+              columns={keyColumns}
+              data={keyRows}
+              rowKey={(row) => row.id}
+              searchable
+              searchPlaceholder="Cerca API keys..."
+            />
+            <div className="space-y-2 rounded-2xl border border-slate-100 bg-white p-4">
+              <p className="text-sm font-medium text-slate-900">Azioni rapide</p>
+              {keys.filter((key) => key.isActive).map((key) => (
+                <div key={key.id} className="flex items-center justify-between rounded-xl border border-slate-100 px-4 py-3 text-sm">
+                  <div>
+                    <p className="font-medium text-slate-900">{key.name}</p>
+                    <p className="text-xs text-slate-500 font-mono">{key.prefix}...</p>
+                  </div>
+                  <button
+                    onClick={() => revokeKey(key.id)}
+                    className="text-xs font-medium text-red-600 hover:text-red-800"
+                  >
+                    Revoca
+                  </button>
                 </div>
-                <div className="flex items-center gap-2">
-                  <span className={`px-2 py-0.5 rounded-full text-xs ${
-                    key.isActive ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700"
-                  }`}>
-                    {key.isActive ? "Attiva" : "Revocata"}
-                  </span>
-                  {key.isActive && (
-                    <button
-                      onClick={() => revokeKey(key.id)}
-                      className="text-xs text-red-600 hover:text-red-800"
-                    >
-                      Revoca
-                    </button>
-                  )}
-                </div>
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
         )}
       </div>
 
-      {/* Webhooks */}
       <div>
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-lg font-semibold">Webhook</h2>
@@ -264,8 +342,8 @@ export default function ApiGatewayPage() {
                         type="checkbox"
                         checked={newWebhookEvents.includes(event)}
                         onChange={(e) => {
-                          if (e.target.checked) setNewWebhookEvents(prev => [...prev, event]);
-                          else setNewWebhookEvents(prev => prev.filter(x => x !== event));
+                          if (e.target.checked) setNewWebhookEvents((prev) => [...prev, event]);
+                          else setNewWebhookEvents((prev) => prev.filter((value) => value !== event));
                         }}
                         className="rounded"
                       />
@@ -290,7 +368,7 @@ export default function ApiGatewayPage() {
           <div className="space-y-2">
             {webhooks.map((wh) => (
               <div key={wh.id} className="bg-white rounded-lg border p-4">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-3">
                   <div>
                     <p className="font-mono text-sm">{wh.url}</p>
                     <p className="text-xs text-gray-500 mt-1">
@@ -299,11 +377,7 @@ export default function ApiGatewayPage() {
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className={`px-2 py-0.5 rounded-full text-xs ${
-                      wh.isActive ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700"
-                    }`}>
-                      {wh.isActive ? "Attivo" : "Disattivato"}
-                    </span>
+                    <StatusBadge label={wh.isActive ? "Attivo" : "Disattivato"} variant={wh.isActive ? "success" : "error"} dot={wh.isActive} />
                     <button
                       onClick={() => removeWebhook(wh.id)}
                       className="text-xs text-red-600 hover:text-red-800"

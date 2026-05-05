@@ -1,18 +1,57 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { CATEGORY_LABELS, CATEGORY_ICONS, type Notification, type NotificationStats, type NotificationCategory } from "@/lib/notifications";
+import { StatusBadge, TableSkeleton } from "@/components/ui";
+import type { Notification, NotificationStats, NotificationCategory } from "@/lib/notifications";
+
+const CATEGORY_LABELS: Record<NotificationCategory, string> = {
+  booking: "Prenotazioni",
+  cleaning: "Pulizie",
+  compliance: "Compliance",
+  communication: "Comunicazioni",
+  maintenance: "Manutenzione",
+  review: "Recensioni",
+  inventory: "Scorte",
+  billing: "Fatturazione",
+  system: "Sistema",
+};
+
+const CATEGORY_ICONS: Record<NotificationCategory, string> = {
+  booking: "📅",
+  cleaning: "🧹",
+  compliance: "✅",
+  communication: "💬",
+  maintenance: "🔧",
+  review: "⭐",
+  inventory: "📦",
+  billing: "💳",
+  system: "⚙️",
+};
 
 interface NotificationData {
   notifications: Notification[];
   stats: NotificationStats;
 }
 
-const priorityColors: Record<string, string> = {
+const priorityBorders: Record<string, string> = {
   low: "border-l-gray-300",
   normal: "border-l-blue-400",
   high: "border-l-orange-400",
   urgent: "border-l-red-500",
+};
+
+const priorityVariants: Record<string, "neutral" | "info" | "warning" | "error"> = {
+  low: "neutral",
+  normal: "info",
+  high: "warning",
+  urgent: "error",
+};
+
+const priorityLabels: Record<string, string> = {
+  low: "Bassa",
+  normal: "Normale",
+  high: "Alta",
+  urgent: "Urgente",
 };
 
 export default function NotificationsPage() {
@@ -57,11 +96,9 @@ export default function NotificationsPage() {
 
   if (loading) {
     return (
-      <div className="p-6">
-        <div className="animate-pulse space-y-4">
-          <div className="h-8 bg-gray-200 rounded w-1/3" />
-          <div className="h-32 bg-gray-200 rounded" />
-        </div>
+      <div className="p-6 space-y-4">
+        <div className="h-8 w-1/3 animate-pulse rounded bg-gray-200" />
+        <TableSkeleton rows={6} cols={4} />
       </div>
     );
   }
@@ -85,7 +122,6 @@ export default function NotificationsPage() {
         </button>
       </div>
 
-      {/* Category Filter Chips */}
       <div className="flex flex-wrap gap-2">
         <button
           onClick={() => setFilter("")}
@@ -122,7 +158,6 @@ export default function NotificationsPage() {
         </label>
       </div>
 
-      {/* Notification List */}
       {!data?.notifications.length ? (
         <div className="text-center py-12">
           <span className="text-4xl">📭</span>
@@ -133,17 +168,20 @@ export default function NotificationsPage() {
           {data.notifications.map((notif) => (
             <div
               key={notif.id}
-              className={`bg-white rounded-lg border-l-4 border shadow-sm p-4 ${priorityColors[notif.priority]} ${
+              className={`bg-white rounded-lg border-l-4 border shadow-sm p-4 ${priorityBorders[notif.priority]} ${
                 !notif.read ? "bg-blue-50/30" : ""
               }`}
             >
-              <div className="flex items-start justify-between">
+              <div className="flex items-start justify-between gap-4">
                 <div className="flex items-start gap-3">
                   <span className="text-xl">{CATEGORY_ICONS[notif.category]}</span>
                   <div>
-                    <h3 className={`text-sm ${notif.read ? "text-gray-700" : "font-semibold text-gray-900"}`}>
-                      {notif.title}
-                    </h3>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className={`text-sm ${notif.read ? "text-gray-700" : "font-semibold text-gray-900"}`}>
+                        {notif.title}
+                      </h3>
+                      <StatusBadge label={priorityLabels[notif.priority]} variant={priorityVariants[notif.priority]} dot />
+                    </div>
                     <p className="text-sm text-gray-600 mt-0.5">{notif.body}</p>
                     <div className="flex items-center gap-3 mt-2 text-xs text-gray-400">
                       <span>{CATEGORY_LABELS[notif.category]}</span>

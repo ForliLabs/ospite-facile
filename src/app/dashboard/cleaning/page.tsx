@@ -1,12 +1,74 @@
+"use client";
+
+import { DataTable, StatusBadge, type Column } from "@/components/ui";
 import {
   cleaners,
   getCleaningSchedule,
   getPropertyName,
   properties,
+  type PropertyStatus,
 } from "@/lib/data";
+
+type CleaningRow = Record<string, unknown> & {
+  id: string;
+  propertyName: string;
+  propertyStatus: PropertyStatus;
+  propertyStatusLabel: string;
+  checkoutTime: string;
+  cleanerName: string;
+};
+
+const propertyStatusLabels: Record<PropertyStatus, string> = {
+  occupato: "Occupato",
+  libero: "Libero",
+  pulizia: "In pulizia",
+};
+
+const propertyStatusVariants: Record<PropertyStatus, "primary" | "success" | "warning"> = {
+  occupato: "primary",
+  libero: "success",
+  pulizia: "warning",
+};
+
+const cleaningColumns: Column<CleaningRow>[] = [
+  {
+    key: "propertyName",
+    header: "Proprietà",
+    sortable: true,
+  },
+  {
+    key: "propertyStatusLabel",
+    header: "Stato",
+    sortable: true,
+    render: (row) => <StatusBadge label={row.propertyStatusLabel} variant={propertyStatusVariants[row.propertyStatus]} dot />,
+  },
+  {
+    key: "checkoutTime",
+    header: "Checkout",
+    sortable: true,
+  },
+  {
+    key: "cleanerName",
+    header: "Cleaner assegnato",
+    sortable: true,
+  },
+];
 
 export default function CleaningPage() {
   const schedule = getCleaningSchedule();
+  const rows: CleaningRow[] = schedule.map((item) => {
+    const cleaner = cleaners.find((entry) => entry.id === item.cleanerId);
+    const property = properties.find((entry) => entry.id === item.propertyId);
+
+    return {
+      id: item.id,
+      propertyName: getPropertyName(item.propertyId),
+      propertyStatus: property?.status ?? "libero",
+      propertyStatusLabel: propertyStatusLabels[property?.status ?? "libero"],
+      checkoutTime: item.checkoutTime,
+      cleanerName: cleaner?.name ?? "Da assegnare",
+    };
+  });
 
   return (
     <div className="space-y-8">
@@ -19,20 +81,14 @@ export default function CleaningPage() {
 
       <section className="rounded-3xl border border-indigo-100 bg-white p-6 shadow-sm">
         <h2 className="text-lg font-semibold text-slate-900">Pulizie di oggi</h2>
-        <div className="mt-4 grid gap-4 lg:grid-cols-3">
-          {schedule.map((item) => {
-            const cleaner = cleaners.find((entry) => entry.id === item.cleanerId);
-
-            return (
-              <article key={item.id} className="rounded-2xl border border-slate-100 p-5">
-                <p className="text-sm text-slate-500">{getPropertyName(item.propertyId)}</p>
-                <p className="mt-2 text-lg font-semibold text-slate-900">Checkout {item.checkoutTime}</p>
-                <p className="mt-2 text-sm text-slate-600">
-                  Cleaner assegnato: <span className="font-medium text-slate-900">{cleaner?.name}</span>
-                </p>
-              </article>
-            );
-          })}
+        <div className="mt-4">
+          <DataTable<CleaningRow>
+            columns={cleaningColumns}
+            data={rows}
+            rowKey={(row) => row.id}
+            searchable
+            searchPlaceholder="Cerca proprietà o cleaner..."
+          />
         </div>
       </section>
 

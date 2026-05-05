@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { DataTable, StatusBadge, type Column } from "@/components/ui";
 import {
   getDocumentTypeLabel,
   getVerificationStatusLabel,
@@ -13,6 +14,17 @@ interface ProcessingResult {
   validation: { valid: boolean; errors: string[]; warnings: string[] };
   alloggiatiData: Record<string, string> | null;
 }
+
+type PrefillRow = Record<string, unknown> & {
+  id: string;
+  field: string;
+  value: string;
+};
+
+const prefillColumns: Column<PrefillRow>[] = [
+  { key: "field", header: "Campo", sortable: true },
+  { key: "value", header: "Valore", sortable: true },
+];
 
 export default function DocumentsPage() {
   const [selectedType, setSelectedType] = useState<DocumentType>("passport");
@@ -43,7 +55,7 @@ export default function DocumentsPage() {
   };
 
   const updateField = (field: string, value: string) => {
-    setManualData(prev => ({ ...prev, [field]: value }));
+    setManualData((prev) => ({ ...prev, [field]: value }));
   };
 
   const revalidate = async () => {
@@ -54,11 +66,19 @@ export default function DocumentsPage() {
         body: JSON.stringify({ action: "validate", extractedData: manualData }),
       });
       const validation = await res.json();
-      setResult(prev => prev ? { ...prev, validation } : null);
+      setResult((prev) => prev ? { ...prev, validation } : null);
     } catch {
       // ignore
     }
   };
+
+  const prefillRows: PrefillRow[] = result?.alloggiatiData
+    ? Object.entries(result.alloggiatiData).map(([key, value]) => ({
+        id: key,
+        field: key,
+        value: value || "—",
+      }))
+    : [];
 
   return (
     <div className="p-6 space-y-6">
@@ -69,7 +89,6 @@ export default function DocumentsPage() {
         </p>
       </div>
 
-      {/* Upload Section */}
       <div className="bg-white rounded-lg border p-6 shadow-sm">
         <h2 className="text-lg font-semibold mb-4">Carica Documento</h2>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
@@ -83,7 +102,7 @@ export default function DocumentsPage() {
                   : "border-gray-200 hover:border-gray-300"
               }`}
             >
-              <span className="text-2xl">{type === "passport" ? "🛂" : type === "id_card" ? "🪪" : "🪪"}</span>
+              <span className="text-2xl">{type === "passport" ? "🛂" : "🪪"}</span>
               <p className="text-sm font-medium mt-1">{getDocumentTypeLabel(type)}</p>
             </button>
           ))}
@@ -109,29 +128,29 @@ export default function DocumentsPage() {
         </button>
       </div>
 
-      {/* Results */}
       {result && (
         <div className="space-y-6">
-          {/* Validation Status */}
           <div className={`rounded-lg border p-4 ${
             result.validation.valid ? "bg-green-50 border-green-200" : "bg-red-50 border-red-200"
           }`}>
-            <h3 className="font-medium mb-2">
-              {result.validation.valid ? "✅ Dati validi" : "⚠️ Dati incompleti — completamento manuale richiesto"}
-            </h3>
+            <div className="flex flex-wrap items-center gap-3">
+              <h3 className="font-medium">
+                {result.validation.valid ? "Dati validi" : "Dati incompleti — completamento manuale richiesto"}
+              </h3>
+              <StatusBadge label={result.validation.valid ? "Pronto" : "Da verificare"} variant={result.validation.valid ? "success" : "warning"} dot />
+            </div>
             {result.validation.errors.length > 0 && (
-              <ul className="text-sm text-red-700 list-disc list-inside">
-                {result.validation.errors.map((e, i) => <li key={i}>{e}</li>)}
+              <ul className="text-sm text-red-700 list-disc list-inside mt-2">
+                {result.validation.errors.map((error, index) => <li key={index}>{error}</li>)}
               </ul>
             )}
             {result.validation.warnings.length > 0 && (
-              <ul className="text-sm text-yellow-700 list-disc list-inside mt-1">
-                {result.validation.warnings.map((w, i) => <li key={i}>{w}</li>)}
+              <ul className="text-sm text-yellow-700 list-disc list-inside mt-2">
+                {result.validation.warnings.map((warning, index) => <li key={index}>{warning}</li>)}
               </ul>
             )}
           </div>
 
-          {/* Extracted/Manual Data Form */}
           <div className="bg-white rounded-lg border p-6 shadow-sm">
             <h2 className="text-lg font-semibold mb-4">Dati Estratti</h2>
             <p className="text-sm text-gray-500 mb-4">
@@ -176,22 +195,23 @@ export default function DocumentsPage() {
             </div>
           </div>
 
-          {/* Alloggiati Pre-fill */}
           {result.alloggiatiData && (
             <div className="bg-white rounded-lg border p-6 shadow-sm">
-              <h2 className="text-lg font-semibold mb-4">📋 Pre-compilazione Alloggiati Web</h2>
-              <div className="bg-gray-50 rounded-lg p-4 font-mono text-sm">
-                {Object.entries(result.alloggiatiData).map(([key, value]) => (
-                  <div key={key} className="flex gap-2">
-                    <span className="text-gray-500 w-40">{key}:</span>
-                    <span className="text-gray-900">{value || "—"}</span>
-                  </div>
-                ))}
+              <div className="flex items-center gap-3 mb-4">
+                <h2 className="text-lg font-semibold">📋 Pre-compilazione Alloggiati Web</h2>
+                <StatusBadge label="Pronta per invio" variant="info" />
               </div>
+              <DataTable<PrefillRow>
+                columns={prefillColumns}
+                data={prefillRows}
+                rowKey={(row) => row.id}
+                searchable
+                searchPlaceholder="Cerca campo Alloggiati..."
+                emptyMessage="Dati Alloggiati non disponibili."
+              />
             </div>
           )}
 
-          {/* Confidence & Status Info */}
           <div className="bg-white rounded-lg border p-6 shadow-sm">
             <h2 className="text-lg font-semibold mb-4">ℹ️ Informazioni</h2>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
@@ -203,9 +223,9 @@ export default function DocumentsPage() {
                 <span className="text-gray-500">Confidenza OCR</span>
                 <p className="font-medium">{Math.round((result.extracted.confidence ?? 0) * 100)}%</p>
               </div>
-              <div className="p-3 bg-gray-50 rounded-lg">
+              <div className="p-3 bg-gray-50 rounded-lg space-y-2">
                 <span className="text-gray-500">Stato</span>
-                <p className="font-medium">{getVerificationStatusLabel("extracted")}</p>
+                <StatusBadge label={getVerificationStatusLabel("extracted")} variant="info" dot />
               </div>
             </div>
           </div>

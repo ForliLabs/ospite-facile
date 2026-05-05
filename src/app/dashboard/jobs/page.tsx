@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import { CardSkeleton, DataTable, StatusBadge, TableSkeleton, type Column } from "@/components/ui";
 import type { JobDefinition, JobEngineStats, ScheduleConfig } from "@/lib/job-engine";
 
 interface JobData {
@@ -10,21 +11,107 @@ interface JobData {
   schedules: ScheduleConfig[];
 }
 
-const statusColors: Record<string, string> = {
-  pending: "bg-yellow-100 text-yellow-800",
-  running: "bg-blue-100 text-blue-800",
-  completed: "bg-green-100 text-green-800",
-  failed: "bg-red-100 text-red-800",
-  retrying: "bg-orange-100 text-orange-800",
-  canceled: "bg-gray-100 text-gray-600",
+type ScheduleRow = Record<string, unknown> & {
+  id: string;
+  type: string;
+  description: string;
+  cronExpression: string;
+  enabled: boolean;
+  statusLabel: string;
 };
 
-const priorityColors: Record<string, string> = {
-  low: "text-gray-500",
-  normal: "text-blue-600",
-  high: "text-orange-600",
-  critical: "text-red-600 font-bold",
+type JobRow = Record<string, unknown> & {
+  id: string;
+  type: string;
+  priority: string;
+  priorityLabel: string;
+  status: string;
+  statusLabel: string;
+  createdAtLabel: string;
+  completedAtLabel: string;
+  payloadSummary: string;
+  errorSummary: string;
 };
+
+const statusVariants: Record<string, "warning" | "info" | "success" | "error" | "neutral"> = {
+  pending: "warning",
+  running: "info",
+  completed: "success",
+  failed: "error",
+  retrying: "warning",
+  canceled: "neutral",
+};
+
+const priorityVariants: Record<string, "neutral" | "info" | "warning" | "error"> = {
+  low: "neutral",
+  normal: "info",
+  high: "warning",
+  critical: "error",
+};
+
+const priorityLabels: Record<string, string> = {
+  low: "Bassa",
+  normal: "Normale",
+  high: "Alta",
+  critical: "Critica",
+};
+
+const scheduleColumns: Column<ScheduleRow>[] = [
+  { key: "type", header: "Tipo", sortable: true },
+  { key: "description", header: "Descrizione", sortable: true },
+  { key: "cronExpression", header: "Cron", sortable: true },
+  {
+    key: "statusLabel",
+    header: "Stato",
+    sortable: true,
+    render: (row) => <StatusBadge label={row.statusLabel} variant={row.enabled ? "success" : "neutral"} dot={row.enabled} />,
+  },
+];
+
+const queueColumns: Column<JobRow>[] = [
+  { key: "type", header: "Job", sortable: true },
+  {
+    key: "priorityLabel",
+    header: "Priorità",
+    sortable: true,
+    render: (row) => <StatusBadge label={row.priorityLabel} variant={priorityVariants[row.priority]} />,
+  },
+  {
+    key: "statusLabel",
+    header: "Stato",
+    sortable: true,
+    render: (row) => <StatusBadge label={row.statusLabel} variant={statusVariants[row.status]} dot />,
+  },
+  { key: "createdAtLabel", header: "Creato", sortable: true },
+  { key: "payloadSummary", header: "Dettagli", sortable: true },
+];
+
+const historyColumns: Column<JobRow>[] = [
+  { key: "type", header: "Job", sortable: true },
+  {
+    key: "priorityLabel",
+    header: "Priorità",
+    sortable: true,
+    render: (row) => <StatusBadge label={row.priorityLabel} variant={priorityVariants[row.priority]} />,
+  },
+  {
+    key: "statusLabel",
+    header: "Stato",
+    sortable: true,
+    render: (row) => <StatusBadge label={row.statusLabel} variant={statusVariants[row.status]} dot />,
+  },
+  { key: "completedAtLabel", header: "Completato", sortable: true },
+  { key: "errorSummary", header: "Esito", sortable: true },
+];
+
+function formatDateTime(value?: Date | string) {
+  if (!value) return "—";
+  return new Date(value).toLocaleString("it-IT");
+}
+
+function formatStatusLabel(status: string) {
+  return status.charAt(0).toUpperCase() + status.slice(1).replaceAll("_", " ");
+}
 
 export default function JobsPage() {
   const [data, setData] = useState<JobData | null>(null);
@@ -55,16 +142,50 @@ export default function JobsPage() {
 
   if (loading) {
     return (
-      <div className="p-6">
-        <div className="animate-pulse space-y-4">
-          <div className="h-8 bg-gray-200 rounded w-1/3" />
-          <div className="h-32 bg-gray-200 rounded" />
+      <div className="p-6 space-y-6">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, index) => (
+            <CardSkeleton key={index} />
+          ))}
         </div>
+        <TableSkeleton rows={5} cols={4} />
       </div>
     );
   }
 
   const stats = data?.stats;
+  const scheduleRows: ScheduleRow[] = (data?.schedules ?? []).map((schedule, index) => ({
+    id: `${schedule.type}-${schedule.cronExpression}-${index}`,
+    type: schedule.type,
+    description: schedule.description,
+    cronExpression: schedule.cronExpression,
+    enabled: schedule.enabled,
+    statusLabel: schedule.enabled ? "Attiva" : "Disattiva",
+  }));
+  const queueRows: JobRow[] = (data?.queue ?? []).map((job) => ({
+    id: job.id,
+    type: job.type,
+    priority: job.priority,
+    priorityLabel: priorityLabels[job.priority] ?? job.priority,
+    status: job.status,
+    statusLabel: formatStatusLabel(job.status),
+    createdAtLabel: formatDateTime(job.createdAt),
+    completedAtLabel: formatDateTime(job.completedAt),
+    payloadSummary: Object.keys(job.payload ?? {}).join(", ") || "—",
+    errorSummary: job.error ?? "In attesa di esecuzione",
+  }));
+  const historyRows: JobRow[] = (data?.history ?? []).slice().reverse().map((job) => ({
+    id: job.id,
+    type: job.type,
+    priority: job.priority,
+    priorityLabel: priorityLabels[job.priority] ?? job.priority,
+    status: job.status,
+    statusLabel: formatStatusLabel(job.status),
+    createdAtLabel: formatDateTime(job.createdAt),
+    completedAtLabel: formatDateTime(job.completedAt),
+    payloadSummary: Object.keys(job.payload ?? {}).join(", ") || "—",
+    errorSummary: job.error ?? "Completato senza errori",
+  }));
 
   return (
     <div className="p-6 space-y-8">
@@ -75,17 +196,17 @@ export default function JobsPage() {
         </div>
         <div className="flex gap-2">
           <button
-            onClick={() => handleAction(stats?.isRunning ? 'stop' : 'start')}
+            onClick={() => handleAction(stats?.isRunning ? "stop" : "start")}
             className={`px-4 py-2 rounded-lg text-sm font-medium ${
               stats?.isRunning
-                ? 'bg-red-100 text-red-700 hover:bg-red-200'
-                : 'bg-green-100 text-green-700 hover:bg-green-200'
+                ? "bg-red-100 text-red-700 hover:bg-red-200"
+                : "bg-green-100 text-green-700 hover:bg-green-200"
             }`}
           >
-            {stats?.isRunning ? '⏹ Ferma' : '▶ Avvia'}
+            {stats?.isRunning ? "⏹ Ferma" : "▶ Avvia"}
           </button>
           <button
-            onClick={() => handleAction('process_next')}
+            onClick={() => handleAction("process_next")}
             className="px-4 py-2 bg-blue-100 text-blue-700 rounded-lg text-sm font-medium hover:bg-blue-200"
           >
             ⏭ Processa Prossimo
@@ -93,7 +214,6 @@ export default function JobsPage() {
         </div>
       </div>
 
-      {/* Stats Grid */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <div className="bg-white rounded-lg border p-4">
           <p className="text-sm text-gray-500">Coda</p>
@@ -113,83 +233,41 @@ export default function JobsPage() {
         </div>
       </div>
 
-      {/* Active Schedules */}
-      <div>
-        <h2 className="text-lg font-semibold mb-3">Schedulazioni Attive</h2>
-        <div className="bg-white rounded-lg border shadow-sm overflow-hidden">
-          <table className="min-w-full divide-y divide-gray-200">
-            <thead className="bg-gray-50">
-              <tr>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500">Tipo</th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500">Descrizione</th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500">Cron</th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500">Stato</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-200">
-              {data?.schedules.map((schedule, i) => (
-                <tr key={i}>
-                  <td className="px-4 py-3 text-sm font-mono">{schedule.type}</td>
-                  <td className="px-4 py-3 text-sm">{schedule.description}</td>
-                  <td className="px-4 py-3 text-sm font-mono text-gray-500">{schedule.cronExpression}</td>
-                  <td className="px-4 py-3">
-                    <span className={`px-2 py-0.5 rounded-full text-xs ${
-                      schedule.enabled ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'
-                    }`}>
-                      {schedule.enabled ? 'Attiva' : 'Disattiva'}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+        <h2 className="text-lg font-semibold text-slate-900 mb-4">Schedulazioni Attive</h2>
+        <DataTable<ScheduleRow>
+          columns={scheduleColumns}
+          data={scheduleRows}
+          rowKey={(row) => row.id}
+          searchable
+          searchPlaceholder="Cerca schedulazioni..."
+          emptyMessage="Nessuna schedulazione disponibile."
+        />
+      </section>
 
-      {/* Queue */}
-      {data?.queue && data.queue.length > 0 && (
-        <div>
-          <h2 className="text-lg font-semibold mb-3">Coda Lavori</h2>
-          <div className="space-y-2">
-            {data.queue.map((job) => (
-              <div key={job.id} className="bg-white rounded-lg border p-3 flex items-center justify-between">
-                <div>
-                  <span className="font-mono text-sm">{job.type}</span>
-                  <span className={`ml-2 text-xs ${priorityColors[job.priority]}`}>{job.priority}</span>
-                </div>
-                <span className={`px-2 py-0.5 rounded-full text-xs ${statusColors[job.status]}`}>
-                  {job.status}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
+      <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+        <h2 className="text-lg font-semibold text-slate-900 mb-4">Coda Lavori</h2>
+        <DataTable<JobRow>
+          columns={queueColumns}
+          data={queueRows}
+          rowKey={(row) => row.id}
+          searchable
+          searchPlaceholder="Cerca job in coda..."
+          emptyMessage="Nessun job in coda."
+        />
+      </section>
 
-      {/* History */}
-      <div>
-        <h2 className="text-lg font-semibold mb-3">Cronologia Recente</h2>
-        {data?.history && data.history.length > 0 ? (
-          <div className="space-y-2">
-            {data.history.slice().reverse().map((job) => (
-              <div key={job.id} className="bg-white rounded-lg border p-3 flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <span className="font-mono text-sm">{job.type}</span>
-                  <span className={`px-2 py-0.5 rounded-full text-xs ${statusColors[job.status]}`}>
-                    {job.status}
-                  </span>
-                </div>
-                <div className="text-xs text-gray-500">
-                  {job.completedAt ? new Date(job.completedAt).toLocaleTimeString("it-IT") : '—'}
-                  {job.error && <span className="ml-2 text-red-500">{job.error}</span>}
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <p className="text-gray-500 text-sm">Nessun job eseguito</p>
-        )}
-      </div>
+      <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+        <h2 className="text-lg font-semibold text-slate-900 mb-4">Cronologia Recente</h2>
+        <DataTable<JobRow>
+          columns={historyColumns}
+          data={historyRows}
+          rowKey={(row) => row.id}
+          searchable
+          searchPlaceholder="Cerca job eseguiti..."
+          emptyMessage="Nessun job eseguito."
+        />
+      </section>
     </div>
   );
 }
