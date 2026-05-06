@@ -20,6 +20,7 @@ import {
   MessageCircleMore,
   Package,
   ScanLine,
+  Rocket,
   ShieldCheck,
   Sparkles,
   Star,
@@ -60,6 +61,11 @@ const navigationItems = [
     labelKey: "nav.concierge",
     href: "/dashboard/concierge",
     icon: <Bot className="h-5 w-5" />,
+  },
+  {
+    labelKey: "nav.moonshots",
+    href: "/dashboard/moonshots",
+    icon: <Rocket className="h-5 w-5" />,
   },
   {
     labelKey: "nav.calendar",

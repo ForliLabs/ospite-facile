@@ -600,6 +600,16 @@ export function getOpenApiSpec(): OpenApiSpec {
           responses: { 201: { description: 'Webhook creato' } },
         },
       },
+      '/api/moonshots': {
+        get: {
+          summary: 'Restituisce il portfolio moonshot e i prototipi strategici',
+          tags: ['Moonshots'],
+          parameters: [
+            { name: 'feature', in: 'query', schema: { type: 'string' } },
+          ],
+          responses: { 200: { description: 'Analisi moonshot e/o singolo prototipo' } },
+        },
+      },
     },
     components: {
       securitySchemes: {
