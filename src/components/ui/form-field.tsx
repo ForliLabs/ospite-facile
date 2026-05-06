@@ -1,7 +1,13 @@
 "use client";
 
 import { cn } from "@/lib/utils";
-import { type InputHTMLAttributes, type TextareaHTMLAttributes, type SelectHTMLAttributes, type ReactNode } from "react";
+import {
+  useId,
+  type InputHTMLAttributes,
+  type ReactNode,
+  type SelectHTMLAttributes,
+  type TextareaHTMLAttributes,
+} from "react";
 
 interface BaseFieldProps {
   label: string;
@@ -29,26 +35,37 @@ type SelectFieldProps = BaseFieldProps & {
 export type FormFieldProps = InputFieldProps | TextareaFieldProps | SelectFieldProps;
 
 const inputClass =
-  "w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 transition-colors placeholder:text-slate-400 focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-100 disabled:bg-slate-50 disabled:text-slate-400";
+  "w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 transition-colors placeholder:text-slate-400 focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-100 disabled:bg-slate-50 disabled:text-slate-400";
 
 export function FormField(props: FormFieldProps) {
+  const generatedId = useId();
+  const id = props.id ?? generatedId;
+  const hintId = props.hint ? `${id}-hint` : undefined;
+  const errorId = props.error ? `${id}-error` : undefined;
+  const describedBy = [errorId, !props.error ? hintId : undefined].filter(Boolean).join(" ") || undefined;
   const { label, error, hint, required, className } = props;
 
   return (
     <div className={cn("space-y-1.5", className)}>
-      <label className="block text-sm font-medium text-slate-700">
+      <label htmlFor={id} className="block text-sm font-medium text-slate-700">
         {label}
         {required && <span className="ml-0.5 text-rose-500">*</span>}
       </label>
 
       {props.type === "textarea" ? (
         <textarea
+          id={id}
           rows={props.rows ?? 3}
+          aria-invalid={Boolean(error)}
+          aria-describedby={describedBy}
           className={cn(inputClass, error && "border-rose-300 focus:border-rose-400 focus:ring-rose-100")}
           {...filterProps(props, ["label", "error", "hint", "required", "className", "type", "rows"])}
         />
       ) : props.type === "select" ? (
         <select
+          id={id}
+          aria-invalid={Boolean(error)}
+          aria-describedby={describedBy}
           className={cn(inputClass, error && "border-rose-300 focus:border-rose-400 focus:ring-rose-100")}
           {...filterProps(props, ["label", "error", "hint", "required", "className", "type", "options", "children"])}
         >
@@ -57,17 +74,21 @@ export function FormField(props: FormFieldProps) {
               {opt.label}
             </option>
           ))}
+          {props.children}
         </select>
       ) : (
         <input
+          id={id}
           type={props.type ?? "text"}
+          aria-invalid={Boolean(error)}
+          aria-describedby={describedBy}
           className={cn(inputClass, error && "border-rose-300 focus:border-rose-400 focus:ring-rose-100")}
           {...filterProps(props, ["label", "error", "hint", "required", "className", "type"])}
         />
       )}
 
-      {error && <p className="text-xs text-rose-600">{error}</p>}
-      {hint && !error && <p className="text-xs text-slate-400">{hint}</p>}
+      {error ? <p id={errorId} className="text-xs text-rose-600">{error}</p> : null}
+      {hint && !error ? <p id={hintId} className="text-xs text-slate-400">{hint}</p> : null}
     </div>
   );
 }

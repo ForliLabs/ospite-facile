@@ -11,3 +11,4 @@ export { KPIChart } from "./kpi-chart";
 export { Timeline } from "./timeline";
 export { Skeleton, CardSkeleton, TableSkeleton } from "./loading-skeleton";
 export { ErrorBoundary } from "./error-boundary";
+export { ToastProvider, useToast } from "./toast";
