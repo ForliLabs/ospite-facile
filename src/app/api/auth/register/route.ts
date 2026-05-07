@@ -1,15 +1,25 @@
 import { cookies } from "next/headers";
-import { createSessionToken, hashPassword } from "@/lib/auth";
+import { SESSION_COOKIE, SESSION_MAX_AGE, createSessionToken, hashPassword } from "@/lib/auth";
+import { logger } from "@/lib/observability";
 import { prisma } from "@/lib/prisma";
+import { validate, z } from "@/lib/validation";
+
+const registerSchema = z.object({
+  name: z.string().min(2).max(120),
+  email: z.email(),
+  password: z.string().min(8).max(128),
+});
 
 export async function POST(request: Request) {
   try {
-    const { email, password, name } = await request.json();
+    const body = await request.json();
+    const parsed = validate(registerSchema, body);
 
-    if (!email || !password) {
-      return Response.json({ error: "Email e password obbligatori" }, { status: 400 });
+    if (!parsed.success) {
+      return Response.json({ error: parsed.errors[0] }, { status: 400 });
     }
 
+    const email = parsed.data.email.trim().toLowerCase();
     const existing = await prisma.user.findUnique({ where: { email } });
     if (existing) {
       return Response.json({ error: "Email già registrata" }, { status: 409 });
@@ -18,15 +28,15 @@ export async function POST(request: Request) {
     const user = await prisma.user.create({
       data: {
         email,
-        name: name || null,
-        passwordHash: hashPassword(password),
+        name: parsed.data.name.trim(),
+        passwordHash: await hashPassword(parsed.data.password),
         role: "owner",
         planTier: "starter",
         trialEndsAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
       },
     });
 
-    const token = createSessionToken({
+    const token = await createSessionToken({
       id: user.id,
       email: user.email,
       name: user.name,
@@ -36,16 +46,19 @@ export async function POST(request: Request) {
     });
 
     const cookieStore = await cookies();
-    cookieStore.set("ospite_session", token, {
+    cookieStore.set(SESSION_COOKIE, token, {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
       sameSite: "lax",
-      maxAge: 60 * 60 * 24 * 30,
+      maxAge: SESSION_MAX_AGE,
       path: "/",
     });
 
     return Response.json({ success: true, user: { id: user.id, email: user.email, name: user.name } });
-  } catch {
+  } catch (error) {
+    logger.error("auth.register.failed", {
+      error: error instanceof Error ? error.message : String(error),
+    });
     return Response.json({ error: "Errore interno" }, { status: 500 });
   }
 }
