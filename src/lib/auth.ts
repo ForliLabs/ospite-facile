@@ -2,28 +2,18 @@
  * @module auth
  * @description Session-based authentication for Ospite Facile.
  *
- * Provides cookie-based session management with base64-encoded tokens,
- * role-based access control (owner/manager/cleaner), and plan-tier
- * feature gating (starter/host/professional/agency).
- *
- * @remarks
- * **MVP implementation** — uses simple hash for passwords and base64
- * for session tokens. Production should migrate to bcrypt + signed JWTs
- * or Auth.js/NextAuth.
- *
- * @example
- * ```ts
- * // In a server component or API route:
- * const session = await requireAuth(); // redirects to /auth/login if unauthenticated
- * const { userId, role, planTier } = session;
- *
- * // Restrict to specific roles:
- * const session = await requireRole(["owner", "manager"]);
- * ```
+ * Provides database-backed sessions, role-based access control, and
+ * plan-tier feature gating.
  */
 
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { prisma } from "@/lib/prisma";
+import {
+  hashPassword as secureHashPassword,
+  rotateSessionToken,
+  verifyPassword as secureVerifyPassword,
+} from "@/lib/security";
 
 /** User roles controlling dashboard access and feature visibility. */
 export type UserRole = "owner" | "manager" | "cleaner";
@@ -48,31 +38,28 @@ export interface SessionData {
   expiresAt: number;
 }
 
-const SESSION_COOKIE = "ospite_session";
-const SESSION_MAX_AGE = 60 * 60 * 24 * 30; // 30 days
+export const SESSION_COOKIE = "ospite_session";
+export const SESSION_MAX_AGE = 60 * 60 * 24 * 30; // 30 days
 
-/**
- * Encode session data into a base64 cookie token.
- * @param data - Session payload to encode.
- * @returns Base64-encoded JSON string.
- */
-export function encodeSession(data: SessionData): string {
-  return Buffer.from(JSON.stringify(data)).toString("base64");
+function legacyHashPassword(password: string): string {
+  const encoder = new TextEncoder();
+  const data = encoder.encode(password + "ospite_salt_2025");
+  let hash = 0;
+  for (const byte of data) {
+    hash = ((hash << 5) - hash + byte) | 0;
+  }
+  return Math.abs(hash).toString(36);
 }
 
-/**
- * Decode and validate a session token.
- * @param token - Base64-encoded session string from cookie.
- * @returns Decoded session data, or `null` if expired/invalid.
- */
-export function decodeSession(token: string): SessionData | null {
-  try {
-    const data = JSON.parse(Buffer.from(token, "base64").toString("utf-8"));
-    if (data.expiresAt < Date.now()) return null;
-    return data as SessionData;
-  } catch {
-    return null;
-  }
+function toSessionData(user: AuthUser, expiresAt: Date): SessionData {
+  return {
+    userId: user.id,
+    email: user.email,
+    name: user.name,
+    role: user.role,
+    planTier: user.planTier,
+    expiresAt: expiresAt.getTime(),
+  };
 }
 
 /**
@@ -83,13 +70,48 @@ export async function getSession(): Promise<SessionData | null> {
   const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE)?.value;
   if (!token) return null;
-  return decodeSession(token);
+
+  const session = await prisma.session.findUnique({
+    where: { token },
+    include: {
+      user: {
+        select: {
+          id: true,
+          email: true,
+          name: true,
+          role: true,
+          planTier: true,
+          image: true,
+        },
+      },
+    },
+  });
+
+  if (!session?.user) {
+    return null;
+  }
+
+  if (session.expiresAt.getTime() <= Date.now()) {
+    await prisma.session.delete({ where: { token } }).catch(() => undefined);
+    return null;
+  }
+
+  return toSessionData(
+    {
+      id: session.user.id,
+      email: session.user.email,
+      name: session.user.name,
+      role: session.user.role as UserRole,
+      planTier: session.user.planTier,
+      image: session.user.image,
+    },
+    session.expiresAt
+  );
 }
 
 /**
  * Require authentication — redirects to login page if no valid session.
  * @returns The authenticated session data.
- * @throws Redirects to `/auth/login` via Next.js `redirect()`.
  */
 export async function requireAuth(): Promise<SessionData> {
   const session = await getSession();
@@ -109,47 +131,53 @@ export async function requireRole(roles: UserRole[]): Promise<SessionData> {
 }
 
 /**
- * Create a session token for an authenticated user.
+ * Create a persisted session token for an authenticated user.
  * @param user - The authenticated user record.
- * @returns Base64-encoded session token (valid for 30 days).
+ * @returns Opaque session token stored server-side.
  */
-export function createSessionToken(user: AuthUser): string {
-  const session: SessionData = {
-    userId: user.id,
-    email: user.email,
-    name: user.name,
-    role: user.role,
-    planTier: user.planTier,
-    expiresAt: Date.now() + SESSION_MAX_AGE * 1000,
-  };
-  return encodeSession(session);
+export async function createSessionToken(user: AuthUser): Promise<string> {
+  const token = rotateSessionToken();
+  const expiresAt = new Date(Date.now() + SESSION_MAX_AGE * 1000);
+
+  await prisma.session.create({
+    data: {
+      userId: user.id,
+      token,
+      expiresAt,
+    },
+  });
+
+  return token;
+}
+
+export async function destroySession(token: string) {
+  if (!token) return;
+  await prisma.session.delete({ where: { token } }).catch(() => undefined);
 }
 
 /**
- * Hash a password using a simple deterministic hash.
+ * Hash a password using PBKDF2.
  * @param password - Plain-text password to hash.
- * @returns Hashed password string (base-36).
- * @remarks **MVP only** — production should use bcrypt or Argon2.
+ * @returns Hashed password string.
  */
-export function hashPassword(password: string): string {
-  // Simple hash for MVP — production would use bcrypt
-  const encoder = new TextEncoder();
-  const data = encoder.encode(password + "ospite_salt_2025");
-  let hash = 0;
-  for (const byte of data) {
-    hash = ((hash << 5) - hash + byte) | 0;
-  }
-  return Math.abs(hash).toString(36);
+export async function hashPassword(password: string): Promise<string> {
+  return secureHashPassword(password);
 }
 
 /**
  * Verify a plain-text password against its hash.
- * @param password - Plain-text password to check.
- * @param hash - Previously hashed password to compare against.
- * @returns `true` if the password matches.
+ * Supports the legacy demo hash to avoid breaking existing seeded data.
  */
-export function verifyPassword(password: string, hash: string): boolean {
-  return hashPassword(password) === hash;
+export async function verifyPassword(password: string, hash: string): Promise<boolean> {
+  if (hash.startsWith("pbkdf2$")) {
+    return secureVerifyPassword(password, hash);
+  }
+
+  return legacyHashPassword(password) === hash;
+}
+
+export function isLegacyPasswordHash(hash: string | null | undefined) {
+  return Boolean(hash) && !String(hash).startsWith("pbkdf2$");
 }
 
 /**
