@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { Providers } from "@/components/providers";
 import "./globals.css";
@@ -21,7 +21,6 @@ export const metadata: Metadata = {
   description:
     "Piattaforma italiana per gestire affitti brevi, compliance, ospiti, pulizie e prenotazioni dirette.",
   manifest: "/manifest.json",
-  themeColor: "#4f46e5",
   // GDPR cookie consent banner/config is available via CookieConsentBanner in @/lib/gdpr.
   other: {
     "gdpr-cookie-consent": "available-via-gdpr-module",
@@ -31,6 +30,10 @@ export const metadata: Metadata = {
     statusBarStyle: "default",
     title: "Ospite Facile",
   },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#4f46e5",
 };
 
 export default function RootLayout({
@@ -44,7 +47,17 @@ export default function RootLayout({
       className={`${geistSans.variable} ${geistMono.variable} h-full scroll-smooth antialiased`}
     >
       <body className="flex min-h-full flex-col bg-white text-slate-900">
-        <Providers>{children}</Providers>
+        <a
+          href="#main-content"
+          className="sr-only absolute left-4 top-4 z-[110] rounded-full bg-indigo-600 px-4 py-2 text-sm font-semibold text-white focus:not-sr-only focus:outline-none focus:ring-2 focus:ring-indigo-500"
+        >
+          Salta al contenuto principale
+        </a>
+        <Providers>
+          <div id="main-content" className="contents">
+            {children}
+          </div>
+        </Providers>
         <script
           dangerouslySetInnerHTML={{
             __html: `
