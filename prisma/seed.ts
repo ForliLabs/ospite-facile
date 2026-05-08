@@ -1,5 +1,6 @@
 import { PrismaClient } from "../src/generated/prisma/client.js";
 import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
+import { hashPassword } from "../src/lib/security";
 import { DEFAULT_TAX_RULES } from "../src/lib/tax-calculator";
 import { ROMAGNA_EVENTS } from "../src/lib/pricing-engine";
 import { DEFAULT_TEMPLATES } from "../src/lib/communication";
@@ -42,13 +43,19 @@ async function seed() {
   await prisma.session.deleteMany();
   await prisma.user.deleteMany();
 
+  const [demoPasswordHash, cleanerOnePasswordHash, cleanerTwoPasswordHash] = await Promise.all([
+    hashPassword("demo12345"),
+    hashPassword("marta12345"),
+    hashPassword("luca12345"),
+  ]);
+
   // Create demo user
   const user = await prisma.user.create({
     data: {
       id: "user-demo",
       email: "demo@ospitefacile.it",
       name: "Marco Verdi",
-      passwordHash: "demo123",
+      passwordHash: demoPasswordHash,
       role: "owner",
       planTier: "host",
       trialEndsAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
@@ -61,7 +68,7 @@ async function seed() {
       id: "user-cleaner-marta",
       email: "marta@pulitoforli.it",
       name: "Marta Casadei",
-      passwordHash: "marta123",
+      passwordHash: cleanerOnePasswordHash,
       role: "cleaner",
       planTier: "starter",
     },
@@ -72,7 +79,7 @@ async function seed() {
       id: "user-cleaner-luca",
       email: "luca@cleanhill.it",
       name: "Luca Monti",
-      passwordHash: "luca123",
+      passwordHash: cleanerTwoPasswordHash,
       role: "cleaner",
       planTier: "starter",
     },

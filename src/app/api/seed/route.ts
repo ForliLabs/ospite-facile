@@ -17,10 +17,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({
       success: true,
       summary,
-      demoUser: {
-        email: "demo@ospitefacile.it",
-        password: "demo12345",
-      },
+      message: "Seed completato. Accedi con un account creato manualmente oppure tramite i dati del seed nel database locale.",
     });
   } catch (error) {
     return NextResponse.json(
