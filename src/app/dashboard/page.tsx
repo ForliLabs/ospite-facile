@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { StatCard } from "@/components/dashboard";
 import {
   formatCurrency,
@@ -14,6 +15,7 @@ export default function DashboardPage() {
   const upcomingCheckIns = getUpcomingCheckIns();
   const upcomingCheckOuts = getUpcomingCheckOuts();
   const calendarOverview = getCalendarOverview();
+  const needsSetupGuidance = stats.activeProperties === 0 || (!upcomingCheckIns.length && !upcomingCheckOuts.length);
 
   return (
     <div className="space-y-8">
@@ -25,42 +27,76 @@ export default function DashboardPage() {
           Tutto sotto controllo, dalle prenotazioni alla normativa.
         </h1>
         <p className="mt-3 max-w-3xl text-sm text-indigo-100 sm:text-base">
-          Monitora i check-in di oggi, l&apos;occupazione delle proprietà a Forlì e le attività operative del team in un unico pannello.
+          Monitora i check-in di oggi, l&apos;occupazione delle proprietà e le attività operative del team in un unico pannello.
         </p>
       </section>
 
-      <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <StatCard
-          label="Proprietà attive"
-          value={String(stats.activeProperties)}
-          change="Portafoglio completo su Forlì e Bertinoro"
-          trend="up"
-        />
-        <StatCard
-          label="Check-in oggi"
-          value={String(stats.checkInsToday)}
-          change="2 arrivi tra le 15:00 e le 17:00"
-          trend="neutral"
-        />
-        <StatCard
-          label="Tasso occupazione"
-          value={`${stats.occupancyAverage}%`}
-          change="Media ultimi 30 giorni"
-          trend="up"
-        />
-        <StatCard
-          label="Ricavi mese"
-          value={formatCurrency(stats.revenueMonth)}
-          change="Trend stabile rispetto al mese scorso"
-          trend="up"
-        />
+      <section className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+          <StatCard
+            label="Proprietà attive"
+            value={String(stats.activeProperties)}
+            change="Portafoglio completo su Forlì e Bertinoro"
+            trend="up"
+          />
+          <StatCard
+            label="Check-in oggi"
+            value={String(stats.checkInsToday)}
+            change="Arrivi monitorati in tempo reale"
+            trend="neutral"
+          />
+          <StatCard
+            label="Tasso occupazione"
+            value={`${stats.occupancyAverage}%`}
+            change="Media ultimi 30 giorni"
+            trend="up"
+          />
+          <StatCard
+            label="Ricavi mese"
+            value={formatCurrency(stats.revenueMonth)}
+            change="Trend stabile rispetto al mese scorso"
+            trend="up"
+          />
+        </div>
+
+        <aside className="rounded-3xl border border-emerald-100 bg-white p-6 shadow-sm">
+          <p className="text-sm font-semibold uppercase tracking-[0.2em] text-emerald-700">Prossime azioni</p>
+          <h2 className="mt-3 text-lg font-semibold text-slate-900">
+            {needsSetupGuidance ? "Configura il tuo spazio operativo" : "Non perdere i prossimi passaggi"}
+          </h2>
+          <div className="mt-4 space-y-3 text-sm text-slate-600">
+            <div className="rounded-2xl bg-emerald-50/70 p-4">
+              <p className="font-medium text-slate-900">1. Completa onboarding</p>
+              <p className="mt-1">Imposta proprietà, fiscalità e checklist normativa iniziale.</p>
+            </div>
+            <div className="rounded-2xl bg-slate-50 p-4">
+              <p className="font-medium text-slate-900">2. Collega i canali</p>
+              <p className="mt-1">Sincronizza iCal e attiva booking site e notifiche operative.</p>
+            </div>
+            <div className="rounded-2xl bg-slate-50 p-4">
+              <p className="font-medium text-slate-900">3. Verifica arrivi e pulizie</p>
+              <p className="mt-1">Controlla check-in imminenti e task del team prima del primo soggiorno.</p>
+            </div>
+          </div>
+          <div className="mt-4 flex gap-3">
+            <Link href="/onboarding" className="rounded-2xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-emerald-700">
+              Apri onboarding
+            </Link>
+            <Link href="/dashboard/calendar-center" className="rounded-2xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50">
+              Vedi calendario
+            </Link>
+          </div>
+        </aside>
       </section>
 
       <section className="grid gap-6 xl:grid-cols-2">
         <div className="rounded-3xl border border-indigo-100 bg-white p-6 shadow-sm">
-          <h2 className="text-lg font-semibold text-slate-900">Check-in imminenti</h2>
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-lg font-semibold text-slate-900">Check-in imminenti</h2>
+            <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">{upcomingCheckIns.length}</span>
+          </div>
           <div className="mt-4 space-y-3">
-            {upcomingCheckIns.map((booking) => (
+            {upcomingCheckIns.length ? upcomingCheckIns.map((booking) => (
               <div
                 key={booking.id}
                 className="flex items-center justify-between rounded-2xl bg-indigo-50/70 px-4 py-3"
@@ -74,14 +110,21 @@ export default function DashboardPage() {
                   <p>{booking.checkInTime}</p>
                 </div>
               </div>
-            ))}
+            )) : (
+              <div className="rounded-2xl border border-dashed border-slate-200 px-4 py-6 text-sm text-slate-500">
+                Nessun check-in imminente. Usa l&apos;onboarding per collegare i canali o creare la prima proprietà.
+              </div>
+            )}
           </div>
         </div>
 
         <div className="rounded-3xl border border-indigo-100 bg-white p-6 shadow-sm">
-          <h2 className="text-lg font-semibold text-slate-900">Check-out imminenti</h2>
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-lg font-semibold text-slate-900">Check-out imminenti</h2>
+            <span className="rounded-full bg-purple-50 px-3 py-1 text-xs font-semibold text-purple-700">{upcomingCheckOuts.length}</span>
+          </div>
           <div className="mt-4 space-y-3">
-            {upcomingCheckOuts.map((booking) => (
+            {upcomingCheckOuts.length ? upcomingCheckOuts.map((booking) => (
               <div
                 key={booking.id}
                 className="flex items-center justify-between rounded-2xl bg-purple-50/70 px-4 py-3"
@@ -95,7 +138,11 @@ export default function DashboardPage() {
                   <p>{booking.checkoutTime}</p>
                 </div>
               </div>
-            ))}
+            )) : (
+              <div className="rounded-2xl border border-dashed border-slate-200 px-4 py-6 text-sm text-slate-500">
+                Nessun check-out imminente. Le uscite appariranno qui appena il calendario sarà popolato.
+              </div>
+            )}
           </div>
         </div>
       </section>
