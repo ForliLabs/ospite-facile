@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { BookingRequestForm } from "@/components/booking-request-form";
 import { formatCurrency, formatDate } from "@/lib/data";
 import { prisma } from "@/lib/prisma";
 
@@ -203,49 +204,20 @@ export default async function BookingSitePage({
           <section className="rounded-3xl border border-indigo-100 bg-white p-6 shadow-sm">
             <h2 className="text-2xl font-semibold text-slate-900">Prenota direttamente</h2>
             <p className="mt-2 text-sm text-slate-500">
-              Invia una richiesta senza OTA: risposta rapida e condizioni dedicate.
+              Invia una richiesta senza OTA: risposta rapida, conferma guidata e contatto diretto con il team.
             </p>
+            <div className="mt-4 flex flex-wrap gap-2 text-xs text-slate-500">
+              <span className="rounded-full bg-indigo-50 px-3 py-1.5 font-medium text-indigo-700">Risposta rapida</span>
+              <span className="rounded-full bg-slate-100 px-3 py-1.5 font-medium text-slate-700">Preventivo trasparente</span>
+              <span className="rounded-full bg-emerald-50 px-3 py-1.5 font-medium text-emerald-700">Nessuna commissione OTA</span>
+            </div>
 
-            <form className="mt-6 space-y-4">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <label className="space-y-2 text-sm font-medium text-slate-700">
-                  <span>Check-in</span>
-                  <input type="date" className="w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-indigo-300" />
-                </label>
-                <label className="space-y-2 text-sm font-medium text-slate-700">
-                  <span>Check-out</span>
-                  <input type="date" className="w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-indigo-300" />
-                </label>
-              </div>
-
-              <label className="space-y-2 text-sm font-medium text-slate-700">
-                <span>Numero ospiti</span>
-                <input type="number" min={1} defaultValue={2} className="w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-indigo-300" />
-              </label>
-
-              <label className="space-y-2 text-sm font-medium text-slate-700">
-                <span>Nome e cognome</span>
-                <input type="text" placeholder="Mario Rossi" className="w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-indigo-300" />
-              </label>
-
-              <label className="space-y-2 text-sm font-medium text-slate-700">
-                <span>Email</span>
-                <input type="email" placeholder={bookingSite.contactEmail} className="w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-indigo-300" />
-              </label>
-
-              <label className="space-y-2 text-sm font-medium text-slate-700">
-                <span>Telefono</span>
-                <input type="tel" placeholder={bookingSite.contactPhone} className="w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-indigo-300" />
-              </label>
-
-              <button
-                type="button"
-                className="w-full rounded-2xl px-4 py-4 text-base font-semibold text-white"
-                style={{ backgroundColor: bookingSite.primaryColor }}
-              >
-                Richiedi disponibilità
-              </button>
-            </form>
+            <BookingRequestForm
+              slug={slug}
+              primaryColor={bookingSite.primaryColor}
+              contactEmail={bookingSite.contactEmail}
+              contactPhone={bookingSite.contactPhone}
+            />
           </section>
 
           <section className="rounded-3xl border border-indigo-100 bg-white p-6 shadow-sm">
