@@ -1,55 +1,173 @@
 "use client";
 
-import { useState } from "react";
+import { FormField } from "@/components/ui";
+import { useToast } from "@/components/ui/toast";
 import {
   ONBOARDING_STEPS,
   ROMAGNA_DEFAULTS,
+  createOnboardingState,
   getCompletionPercentage,
   getEstimatedTimeRemaining,
   getNextStep,
   getPreviousStep,
-  createOnboardingState,
   type OnboardingState,
   type OnboardingStep,
   type PropertyImportData,
 } from "@/lib/onboarding-client";
+import { useState } from "react";
+
+const STEP_GUIDANCE: Record<OnboardingStep, { title: string; bullets: string[] }> = {
+  welcome: {
+    title: "Come funziona il setup",
+    bullets: [
+      "Ti guidiamo nella configurazione minima per andare live senza dimenticare la compliance.",
+      "Puoi saltare i passaggi opzionali e completarli più tardi dal dashboard.",
+      "Il riepilogo finale ti mostra cosa manca prima del primo check-in.",
+    ],
+  },
+  property_details: {
+    title: "Dati minimi richiesti",
+    bullets: [
+      "Nome, indirizzo e città servono per creare la proprietà e attivare le automazioni.",
+      "Puoi importare i dati da Airbnb oppure partire dai default per la Romagna.",
+      "La tariffa notte viene usata per i report iniziali e il booking site diretto.",
+    ],
+  },
+  ical_setup: {
+    title: "Quando conviene collegare i calendar feed",
+    bullets: [
+      "Collega almeno Airbnb o Booking.com se stai già ricevendo prenotazioni.",
+      "Se non hai ancora calendari esterni puoi saltare questo passaggio.",
+      "Evita doppie prenotazioni sincronizzando tutti i canali principali.",
+    ],
+  },
+  tax_config: {
+    title: "Impostazione fiscale iniziale",
+    bullets: [
+      "La città selezionata suggerisce la tariffa base della tassa di soggiorno.",
+      "Potrai rifinire esenzioni e regole comunali dal dashboard fiscale.",
+      "Completa questo step prima di aprire le prenotazioni dirette.",
+    ],
+  },
+  cleaning_team: {
+    title: "Import storico facoltativo",
+    bullets: [
+      "Utile se vuoi popolare il calendario con prenotazioni già esistenti.",
+      "Puoi farlo anche più tardi dal centro importazioni.",
+      "Serve soprattutto per chi sta migrando da Airbnb o CSV manuali.",
+    ],
+  },
+  communication_templates: {
+    title: "Automazioni consigliate",
+    bullets: [
+      "Attiva i messaggi pre-arrivo e check-in per ridurre richieste manuali.",
+      "Mantieni la conferma prenotazione attiva per tutti i canali.",
+      "Puoi personalizzare i testi dopo il lancio iniziale.",
+    ],
+  },
+  compliance_checklist: {
+    title: "Controllo minimo prima del lancio",
+    bullets: [
+      "Verifica documenti e credenziali normative per evitare blocchi operativi.",
+      "Le voci non completate diventeranno alert nel dashboard.",
+      "Spunta solo ciò che è davvero già pronto.",
+    ],
+  },
+  review_launch: {
+    title: "Ultimo controllo",
+    bullets: [
+      "Controlla i dati essenziali della proprietà prima di entrare nel dashboard.",
+      "I passaggi opzionali saltati possono essere completati più avanti.",
+      "Dopo il lancio avrai subito accesso alle prossime azioni consigliate.",
+    ],
+  },
+};
 
 export default function OnboardingPage() {
   const [state, setState] = useState<OnboardingState>(createOnboardingState());
   const [importUrl, setImportUrl] = useState("");
   const [importLoading, setImportLoading] = useState(false);
+  const [stepError, setStepError] = useState<string | null>(null);
+  const { pushToast } = useToast();
 
-  const currentStepConfig = ONBOARDING_STEPS.find(s => s.id === state.currentStep)!;
+  const currentStepConfig = ONBOARDING_STEPS.find((step) => step.id === state.currentStep)!;
   const completion = getCompletionPercentage(state);
   const timeRemaining = getEstimatedTimeRemaining(state);
-  const currentIndex = ONBOARDING_STEPS.findIndex(s => s.id === state.currentStep);
+  const currentIndex = ONBOARDING_STEPS.findIndex((step) => step.id === state.currentStep);
+  const nextStep = getNextStep(state.currentStep);
+  const guidance = STEP_GUIDANCE[state.currentStep];
 
   const goToStep = (step: OnboardingStep) => {
-    setState(prev => ({ ...prev, currentStep: step, lastUpdatedAt: new Date().toISOString() }));
+    setStepError(null);
+    setState((prev) => ({ ...prev, currentStep: step, lastUpdatedAt: new Date().toISOString() }));
+  };
+
+  const validateCurrentStep = () => {
+    if (state.currentStep === "property_details") {
+      const missing = [
+        !state.propertyData.name ? "nome proprietà" : null,
+        !state.propertyData.address ? "indirizzo" : null,
+        !state.propertyData.city ? "città" : null,
+        !state.propertyData.nightlyRate ? "tariffa/notte" : null,
+      ].filter(Boolean);
+
+      if (missing.length) {
+        const message = `Completa: ${missing.join(", ")}.`;
+        setStepError(message);
+        pushToast({ title: "Dati mancanti", description: message, variant: "error" });
+        return false;
+      }
+    }
+
+    if (state.currentStep === "tax_config" && !state.propertyData.city) {
+      const message = "Seleziona prima la città della proprietà per configurare la tassa di soggiorno.";
+      setStepError(message);
+      pushToast({ title: "Configurazione incompleta", description: message, variant: "error" });
+      return false;
+    }
+
+    setStepError(null);
+    return true;
   };
 
   const completeStep = () => {
-    setState(prev => {
+    if (!validateCurrentStep()) return;
+
+    setState((prev) => {
       const next = getNextStep(prev.currentStep);
+      const completedSteps = prev.completedSteps.includes(prev.currentStep)
+        ? prev.completedSteps
+        : [...prev.completedSteps, prev.currentStep];
       return {
         ...prev,
-        completedSteps: [...prev.completedSteps, prev.currentStep],
+        completedSteps,
+        skippedSteps: prev.skippedSteps.filter((step) => step !== prev.currentStep),
         currentStep: next ?? prev.currentStep,
         lastUpdatedAt: new Date().toISOString(),
       };
+    });
+
+    pushToast({
+      title: state.currentStep === "review_launch" ? "Onboarding completato" : `${currentStepConfig.title} completato`,
+      variant: "success",
     });
   };
 
   const skipStep = () => {
-    setState(prev => {
+    setState((prev) => {
       const next = getNextStep(prev.currentStep);
+      const skippedSteps = prev.skippedSteps.includes(prev.currentStep)
+        ? prev.skippedSteps
+        : [...prev.skippedSteps, prev.currentStep];
       return {
         ...prev,
-        skippedSteps: [...prev.skippedSteps, prev.currentStep],
+        skippedSteps,
         currentStep: next ?? prev.currentStep,
         lastUpdatedAt: new Date().toISOString(),
       };
     });
+    setStepError(null);
+    pushToast({ title: `${currentStepConfig.title} rimandato`, variant: "info" });
   };
 
   const goBack = () => {
@@ -58,39 +176,53 @@ export default function OnboardingPage() {
   };
 
   const applyDefaults = () => {
-    setState(prev => ({
+    setState((prev) => ({
       ...prev,
       propertyData: { ...ROMAGNA_DEFAULTS, ...prev.propertyData },
       lastUpdatedAt: new Date().toISOString(),
     }));
+    pushToast({ title: "Defaults Romagna applicati", variant: "success" });
   };
 
   const importAirbnb = async () => {
-    if (!importUrl) return;
+    if (!importUrl) {
+      setStepError("Inserisci un URL Airbnb valido per importare i dati.");
+      return;
+    }
+
     setImportLoading(true);
+    setStepError(null);
     try {
       const res = await fetch("/api/onboarding", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "import_airbnb", url: importUrl }),
       });
-      if (res.ok) {
-        const data: PropertyImportData = await res.json();
-        setState(prev => ({
-          ...prev,
-          propertyData: { ...prev.propertyData, ...data },
-          lastUpdatedAt: new Date().toISOString(),
-        }));
+      const payload = await res.json().catch(() => null);
+
+      if (!res.ok) {
+        throw new Error(payload?.error ?? "Import non riuscito.");
       }
-    } catch {
-      // ignore
+
+      const data = payload as PropertyImportData;
+      setState((prev) => ({
+        ...prev,
+        propertyData: { ...prev.propertyData, ...data },
+        lastUpdatedAt: new Date().toISOString(),
+      }));
+      pushToast({ title: "Dati importati da Airbnb", variant: "success" });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Import non riuscito.";
+      setStepError(message);
+      pushToast({ title: "Import non riuscito", description: message, variant: "error" });
     } finally {
       setImportLoading(false);
     }
   };
 
   const updateProperty = (field: string, value: string | number) => {
-    setState(prev => ({
+    setStepError(null);
+    setState((prev) => ({
       ...prev,
       propertyData: { ...prev.propertyData, [field]: value },
       lastUpdatedAt: new Date().toISOString(),
@@ -99,23 +231,27 @@ export default function OnboardingPage() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-indigo-50 to-white">
-      <div className="max-w-4xl mx-auto px-4 py-8">
-        {/* Header */}
-        <div className="text-center mb-8">
+      <div className="mx-auto max-w-6xl px-4 py-8">
+        <div className="mb-8 text-center">
           <h1 className="text-3xl font-bold text-gray-900">🏠 Configura Ospite Facile</h1>
-          <p className="text-gray-600 mt-2">
-            Prepara la tua prima proprietà in meno di 10 minuti
-          </p>
-          <div className="flex items-center justify-center gap-4 mt-4 text-sm text-gray-500">
+          <p className="mt-2 text-gray-600">Prepara la tua prima proprietà con un percorso guidato, senza saltare i passaggi critici.</p>
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-4 text-sm text-gray-500">
             <span>⏱ ~{timeRemaining} min rimanenti</span>
             <span>📊 {completion}% completato</span>
+            <span>🧭 Passo {currentIndex + 1} di {ONBOARDING_STEPS.length}</span>
           </div>
         </div>
 
-        {/* Progress Bar */}
-        <div className="mb-8">
-          <div className="flex items-center justify-between mb-2">
-            {ONBOARDING_STEPS.map((step, i) => {
+        <div className="mb-8 rounded-3xl border border-indigo-100 bg-white p-5 shadow-sm">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <p className="text-sm font-semibold uppercase tracking-[0.2em] text-indigo-600">Progressione setup</p>
+              <p className="mt-1 text-sm text-slate-500">Completa prima i passaggi obbligatori, poi rifinisci le automazioni opzionali.</p>
+            </div>
+            {nextStep ? <p className="text-sm text-slate-500">Prossimo suggerito: <span className="font-medium text-slate-800">{ONBOARDING_STEPS.find((step) => step.id === nextStep)?.title}</span></p> : null}
+          </div>
+          <div className="mt-5 flex items-center justify-between gap-2 overflow-x-auto pb-2">
+            {ONBOARDING_STEPS.map((step, index) => {
               const isCompleted = state.completedSteps.includes(step.id);
               const isSkipped = state.skippedSteps.includes(step.id);
               const isCurrent = step.id === state.currentStep;
@@ -124,272 +260,285 @@ export default function OnboardingPage() {
                 <button
                   key={step.id}
                   onClick={() => goToStep(step.id)}
-                  className={`flex flex-col items-center gap-1 ${
-                    isCurrent ? "text-indigo-600" :
-                    isCompleted ? "text-green-600" :
-                    isSkipped ? "text-gray-400" : "text-gray-300"
+                  className={`flex min-w-[88px] flex-col items-center gap-2 rounded-2xl px-2 py-1 transition ${
+                    isCurrent ? "text-indigo-600" : isCompleted ? "text-emerald-600" : isSkipped ? "text-slate-400" : "text-slate-300"
                   }`}
                 >
-                  <span className={`w-8 h-8 rounded-full flex items-center justify-center text-sm border-2 ${
-                    isCurrent ? "border-indigo-600 bg-indigo-50" :
-                    isCompleted ? "border-green-500 bg-green-50" :
-                    "border-gray-200"
+                  <span className={`flex h-9 w-9 items-center justify-center rounded-full border-2 text-sm ${
+                    isCurrent ? "border-indigo-600 bg-indigo-50" : isCompleted ? "border-emerald-500 bg-emerald-50" : "border-gray-200 bg-white"
                   }`}>
-                    {isCompleted ? "✓" : isSkipped ? "—" : i + 1}
+                    {isCompleted ? "✓" : isSkipped ? "—" : index + 1}
                   </span>
-                  <span className="text-xs hidden md:block">{step.title}</span>
+                  <span className="text-center text-xs">{step.title}</span>
                 </button>
               );
             })}
           </div>
-          <div className="h-2 bg-gray-200 rounded-full">
-            <div
-              className="h-2 bg-indigo-600 rounded-full transition-all duration-300"
-              style={{ width: `${completion}%` }}
-            />
+          <div className="mt-3 h-2 rounded-full bg-gray-200">
+            <div className="h-2 rounded-full bg-indigo-600 transition-all duration-300" style={{ width: `${completion}%` }} />
           </div>
         </div>
 
-        {/* Step Content */}
-        <div className="bg-white rounded-xl border shadow-sm p-8">
-          <div className="flex items-center gap-3 mb-6">
-            <span className="text-3xl">{currentStepConfig.icon}</span>
-            <div>
-              <h2 className="text-xl font-bold text-gray-900">{currentStepConfig.title}</h2>
-              <p className="text-gray-500 text-sm">{currentStepConfig.description}</p>
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+          <div className="rounded-3xl border bg-white p-8 shadow-sm">
+            <div className="mb-6 flex items-center gap-3">
+              <span className="text-3xl">{currentStepConfig.icon}</span>
+              <div>
+                <h2 className="text-xl font-bold text-gray-900">{currentStepConfig.title}</h2>
+                <p className="text-sm text-gray-500">{currentStepConfig.description}</p>
+              </div>
             </div>
-          </div>
 
-          {/* Step-specific content */}
-          {state.currentStep === "welcome" && (
-            <div className="space-y-4">
-              <p className="text-gray-700">
-                Benvenuto su <strong>Ospite Facile</strong>! In pochi passi configurerai la tua prima proprietà
-                per gestire prenotazioni, compliance e comunicazioni con gli ospiti.
-              </p>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                {[
-                  { icon: "📋", title: "Compliance automatica", desc: "Alloggiati Web, tassa di soggiorno, ISTAT" },
-                  { icon: "📅", title: "Calendario unificato", desc: "Sincronizza Airbnb, Booking.com e prenotazioni dirette" },
-                  { icon: "💬", title: "Comunicazioni", desc: "Messaggi automatici pre-arrivo e post-soggiorno" },
-                ].map(item => (
-                  <div key={item.title} className="p-4 bg-gray-50 rounded-lg">
-                    <span className="text-2xl">{item.icon}</span>
-                    <h3 className="font-medium mt-2">{item.title}</h3>
-                    <p className="text-sm text-gray-500">{item.desc}</p>
+            {stepError ? <div className="mb-4 rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{stepError}</div> : null}
+
+            {state.currentStep === "welcome" && (
+              <div className="space-y-4">
+                <p className="text-gray-700">
+                  Benvenuto su <strong>Ospite Facile</strong>. In pochi passaggi configurerai proprietà, compliance e messaggi automatici per partire con basi solide.
+                </p>
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                  {[
+                    { icon: "📋", title: "Compliance automatica", desc: "Alloggiati Web, tassa di soggiorno e ISTAT già strutturati." },
+                    { icon: "📅", title: "Calendario unificato", desc: "Sincronizza Airbnb, Booking.com e prenotazioni dirette." },
+                    { icon: "💬", title: "Comunicazioni", desc: "Attiva i messaggi chiave di pre-arrivo e post-soggiorno." },
+                  ].map((item) => (
+                    <div key={item.title} className="rounded-2xl bg-gray-50 p-4">
+                      <span className="text-2xl">{item.icon}</span>
+                      <h3 className="mt-2 font-medium text-slate-900">{item.title}</h3>
+                      <p className="text-sm text-gray-500">{item.desc}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {state.currentStep === "property_details" && (
+              <div className="space-y-5">
+                <div className="rounded-2xl border border-blue-200 bg-blue-50 p-4">
+                  <h3 className="mb-3 font-medium text-blue-900">📥 Importa da Airbnb</h3>
+                  <div className="flex flex-col gap-3 sm:flex-row">
+                    <FormField
+                      label="URL annuncio Airbnb"
+                      type="url"
+                      value={importUrl}
+                      onChange={(event) => setImportUrl(event.target.value)}
+                      placeholder="https://www.airbnb.it/rooms/12345678"
+                      className="flex-1"
+                    />
+                    <button
+                      type="button"
+                      onClick={importAirbnb}
+                      disabled={importLoading}
+                      className="self-end rounded-2xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:opacity-50"
+                    >
+                      {importLoading ? "Importo..." : "Importa"}
+                    </button>
                   </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {state.currentStep === "property_details" && (
-            <div className="space-y-4">
-              <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
-                <h3 className="font-medium text-blue-800 mb-2">📥 Importa da Airbnb</h3>
-                <div className="flex gap-2">
-                  <input
-                    type="url"
-                    placeholder="https://www.airbnb.it/rooms/12345678"
-                    value={importUrl}
-                    onChange={(e) => setImportUrl(e.target.value)}
-                    className="flex-1 rounded-lg border px-3 py-2 text-sm"
-                  />
-                  <button
-                    onClick={importAirbnb}
-                    disabled={importLoading}
-                    className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700 disabled:opacity-50"
-                  >
-                    {importLoading ? "Importo..." : "Importa"}
-                  </button>
                 </div>
-              </div>
 
-              <button
-                onClick={applyDefaults}
-                className="text-sm text-indigo-600 hover:text-indigo-800"
-              >
-                ⚡ Applica defaults per la Romagna
-              </button>
+                <button
+                  type="button"
+                  onClick={applyDefaults}
+                  className="rounded-full bg-indigo-50 px-4 py-2 text-sm font-medium text-indigo-700 transition hover:bg-indigo-100"
+                >
+                  ⚡ Applica defaults per la Romagna
+                </button>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Nome proprietà</label>
-                  <input
-                    type="text"
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  <FormField
+                    label="Nome proprietà"
                     value={state.propertyData.name ?? ""}
-                    onChange={(e) => updateProperty("name", e.target.value)}
+                    onChange={(event) => updateProperty("name", event.target.value)}
                     placeholder="Es. Appartamento Centro Storico"
-                    className="w-full rounded-lg border px-3 py-2 text-sm"
+                    required
                   />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Indirizzo</label>
-                  <input
-                    type="text"
+                  <FormField
+                    label="Indirizzo"
                     value={state.propertyData.address ?? ""}
-                    onChange={(e) => updateProperty("address", e.target.value)}
+                    onChange={(event) => updateProperty("address", event.target.value)}
                     placeholder="Via delle Torri 18, Forlì"
-                    className="w-full rounded-lg border px-3 py-2 text-sm"
+                    required
                   />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Città</label>
-                  <input
-                    type="text"
+                  <FormField
+                    label="Città"
                     value={state.propertyData.city ?? ""}
-                    onChange={(e) => updateProperty("city", e.target.value)}
+                    onChange={(event) => updateProperty("city", event.target.value)}
                     placeholder="Forlì"
-                    className="w-full rounded-lg border px-3 py-2 text-sm"
+                    required
                   />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Tariffa/notte (€)</label>
-                  <input
+                  <FormField
+                    label="Tariffa/notte (€)"
                     type="number"
                     value={state.propertyData.nightlyRate ?? ""}
-                    onChange={(e) => updateProperty("nightlyRate", parseFloat(e.target.value) || 0)}
+                    onChange={(event) => updateProperty("nightlyRate", Number(event.target.value) || 0)}
                     placeholder="85"
-                    className="w-full rounded-lg border px-3 py-2 text-sm"
+                    required
                   />
                 </div>
               </div>
-            </div>
-          )}
+            )}
 
-          {state.currentStep === "ical_setup" && (
-            <div className="space-y-4">
-              <p className="text-gray-700">Collega i tuoi calendari per sincronizzare automaticamente le prenotazioni.</p>
-              <div className="space-y-3">
-                {["Airbnb", "Booking.com", "Vrbo"].map(channel => (
-                  <div key={channel} className="flex items-center gap-3 p-3 bg-gray-50 rounded-lg">
-                    <span className="font-medium text-sm w-28">{channel}</span>
-                    <input
-                      type="url"
-                      placeholder={`URL feed iCal ${channel}`}
-                      className="flex-1 rounded-lg border px-3 py-2 text-sm"
-                    />
+            {state.currentStep === "ical_setup" && (
+              <div className="space-y-4">
+                <p className="text-gray-700">Collega i tuoi calendari per sincronizzare automaticamente le prenotazioni.</p>
+                <div className="space-y-3">
+                  {["Airbnb", "Booking.com", "Vrbo"].map((channel) => (
+                    <div key={channel} className="flex flex-col gap-3 rounded-2xl bg-gray-50 p-4 sm:flex-row sm:items-center">
+                      <span className="w-28 text-sm font-medium text-slate-700">{channel}</span>
+                      <input
+                        type="url"
+                        placeholder={`URL feed iCal ${channel}`}
+                        className="flex-1 rounded-2xl border border-slate-200 px-4 py-3 text-sm"
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {state.currentStep === "tax_config" && (
+              <div className="space-y-4">
+                <p className="text-gray-700">Configura la tassa di soggiorno del comune per la prima proprietà.</p>
+                <div className="rounded-2xl border border-yellow-200 bg-yellow-50 p-4">
+                  <p className="text-sm text-yellow-800">
+                    💡 Regola suggerita per {state.propertyData.city ?? "Forlì"}: €{state.propertyData.city === "Cesena" ? "2.50" : "2.00"}/persona/notte.
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {state.currentStep === "cleaning_team" && (
+              <div className="space-y-4">
+                <p className="text-gray-700">Importa prenotazioni esistenti da CSV Airbnb per partire subito con dati reali.</p>
+                <div className="rounded-2xl bg-gray-50 p-4 text-sm text-gray-600">
+                  L&apos;import CSV è disponibile via API e può essere eseguito anche più tardi dal dashboard, creando automaticamente le proprietà mancanti e associando le prenotazioni importate.
+                </div>
+              </div>
+            )}
+
+            {state.currentStep === "communication_templates" && (
+              <div className="space-y-4">
+                <p className="text-gray-700">Scegli i modelli di messaggio da inviare automaticamente.</p>
+                <div className="space-y-2">
+                  {["Conferma prenotazione", "Pre-arrivo (48h)", "Giorno del check-in", "Richiesta recensione"].map((template) => (
+                    <label key={template} className="flex cursor-pointer items-center gap-3 rounded-2xl bg-gray-50 p-4">
+                      <input type="checkbox" defaultChecked className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+                      <span className="text-sm text-slate-700">{template}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {state.currentStep === "compliance_checklist" && (
+              <div className="space-y-4">
+                <p className="text-gray-700">Verifica che la tua proprietà soddisfi i requisiti normativi minimi.</p>
+                <div className="space-y-2">
+                  {[
+                    "Codice CIN registrato",
+                    "Credenziali Alloggiati Web configurate",
+                    "Tassa di soggiorno registrata presso il comune",
+                    "Estintore e kit primo soccorso",
+                    "Rilevatore di fumo installato",
+                  ].map((item) => (
+                    <label key={item} className="flex cursor-pointer items-center gap-3 rounded-2xl bg-gray-50 p-4">
+                      <input type="checkbox" className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+                      <span className="text-sm text-slate-700">{item}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {state.currentStep === "review_launch" && (
+              <div className="space-y-4">
+                <div className="rounded-2xl border border-green-200 bg-green-50 p-6 text-center">
+                  <span className="text-4xl">🎉</span>
+                  <h3 className="mt-2 text-xl font-bold text-green-800">Tutto pronto!</h3>
+                  <p className="mt-1 text-green-700">
+                    La tua proprietà {state.propertyData.name ? `"${state.propertyData.name}"` : ""} è pronta per entrare nel dashboard operativo.
+                  </p>
+                </div>
+                <div className="grid grid-cols-2 gap-4 text-sm">
+                  <div className="rounded-2xl bg-gray-50 p-4">
+                    <span className="text-gray-500">Passaggi completati</span>
+                    <p className="text-lg font-bold">{state.completedSteps.length}/{ONBOARDING_STEPS.length}</p>
                   </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {state.currentStep === "tax_config" && (
-            <div className="space-y-4">
-              <p className="text-gray-700">Configura la tassa di soggiorno per il tuo comune.</p>
-              <div className="p-4 bg-yellow-50 border border-yellow-200 rounded-lg">
-                <p className="text-sm text-yellow-800">
-                  💡 La tariffa viene configurata automaticamente in base al comune selezionato.
-                  Per {state.propertyData.city ?? "Forlì"}: €{state.propertyData.city === "Cesena" ? "2.50" : "2.00"}/persona/notte
-                </p>
-              </div>
-            </div>
-          )}
-
-          {state.currentStep === "cleaning_team" && (
-            <div className="space-y-4">
-              <p className="text-gray-700">Importa le prenotazioni esistenti da un CSV Airbnb per partire subito con dati reali.</p>
-              <div className="p-4 bg-gray-50 rounded-lg">
-                <p className="text-sm text-gray-600">
-                  L&apos;import CSV è disponibile via API e può essere eseguito anche più tardi dal dashboard,
-                  creando automaticamente le proprietà mancanti e associando le prenotazioni importate.
-                </p>
-              </div>
-            </div>
-          )}
-
-          {state.currentStep === "communication_templates" && (
-            <div className="space-y-4">
-              <p className="text-gray-700">Scegli i modelli di messaggio da inviare automaticamente.</p>
-              <div className="space-y-2">
-                {["Conferma prenotazione", "Pre-arrivo (48h)", "Giorno del check-in", "Richiesta recensione"].map(template => (
-                  <label key={template} className="flex items-center gap-3 p-3 bg-gray-50 rounded-lg cursor-pointer">
-                    <input type="checkbox" defaultChecked className="rounded" />
-                    <span className="text-sm">{template}</span>
-                  </label>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {state.currentStep === "compliance_checklist" && (
-            <div className="space-y-4">
-              <p className="text-gray-700">Verifica che la tua proprietà soddisfi i requisiti normativi.</p>
-              <div className="space-y-2">
-                {[
-                  "Codice CIN registrato",
-                  "Credenziali Alloggiati Web configurate",
-                  "Tassa di soggiorno registrata presso il comune",
-                  "Estintore e kit primo soccorso",
-                  "Rilevatore di fumo installato",
-                ].map(item => (
-                  <label key={item} className="flex items-center gap-3 p-3 bg-gray-50 rounded-lg cursor-pointer">
-                    <input type="checkbox" className="rounded" />
-                    <span className="text-sm">{item}</span>
-                  </label>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {state.currentStep === "review_launch" && (
-            <div className="space-y-4">
-              <div className="bg-green-50 border border-green-200 rounded-lg p-6 text-center">
-                <span className="text-4xl">🎉</span>
-                <h3 className="text-xl font-bold text-green-800 mt-2">Tutto pronto!</h3>
-                <p className="text-green-700 mt-1">
-                  La tua proprietà {state.propertyData.name ? `"${state.propertyData.name}"` : ""} è configurata.
-                </p>
-              </div>
-              <div className="grid grid-cols-2 gap-4 text-sm">
-                <div className="p-3 bg-gray-50 rounded-lg">
-                  <span className="text-gray-500">Passaggi completati</span>
-                  <p className="font-bold text-lg">{state.completedSteps.length}/{ONBOARDING_STEPS.length}</p>
-                </div>
-                <div className="p-3 bg-gray-50 rounded-lg">
-                  <span className="text-gray-500">Passaggi saltati</span>
-                  <p className="font-bold text-lg">{state.skippedSteps.length}</p>
+                  <div className="rounded-2xl bg-gray-50 p-4">
+                    <span className="text-gray-500">Passaggi rimandati</span>
+                    <p className="text-lg font-bold">{state.skippedSteps.length}</p>
+                  </div>
                 </div>
               </div>
-            </div>
-          )}
+            )}
 
-          {/* Navigation */}
-          <div className="flex items-center justify-between mt-8 pt-6 border-t">
-            <button
-              onClick={goBack}
-              disabled={currentIndex === 0}
-              className="px-4 py-2 text-gray-600 hover:text-gray-800 disabled:opacity-30 text-sm"
-            >
-              ← Indietro
-            </button>
-            <div className="flex gap-2">
-              {!currentStepConfig.required && state.currentStep !== "review_launch" && (
-                <button
-                  onClick={skipStep}
-                  className="px-4 py-2 text-gray-500 hover:text-gray-700 text-sm"
-                >
-                  Salta
-                </button>
-              )}
-              {state.currentStep === "review_launch" ? (
-                <a
-                  href="/dashboard"
-                  className="px-6 py-2 bg-green-600 text-white rounded-lg text-sm font-medium hover:bg-green-700"
-                >
-                  Vai alla Dashboard →
-                </a>
-              ) : (
-                <button
-                  onClick={completeStep}
-                  className="px-6 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700"
-                >
-                  Continua →
-                </button>
-              )}
+            <div className="mt-8 flex items-center justify-between border-t pt-6">
+              <button
+                type="button"
+                onClick={goBack}
+                disabled={currentIndex === 0}
+                className="px-4 py-2 text-sm text-gray-600 transition hover:text-gray-800 disabled:opacity-30"
+              >
+                ← Indietro
+              </button>
+              <div className="flex gap-2">
+                {!currentStepConfig.required && state.currentStep !== "review_launch" ? (
+                  <button
+                    type="button"
+                    onClick={skipStep}
+                    className="px-4 py-2 text-sm text-gray-500 transition hover:text-gray-700"
+                  >
+                    Salta
+                  </button>
+                ) : null}
+                {state.currentStep === "review_launch" ? (
+                  <a
+                    href="/dashboard"
+                    className="rounded-2xl bg-green-600 px-6 py-3 text-sm font-medium text-white transition hover:bg-green-700"
+                  >
+                    Vai alla Dashboard →
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={completeStep}
+                    className="rounded-2xl bg-indigo-600 px-6 py-3 text-sm font-medium text-white transition hover:bg-indigo-700"
+                  >
+                    Continua →
+                  </button>
+                )}
+              </div>
             </div>
           </div>
+
+          <aside className="space-y-4">
+            <section className="rounded-3xl border border-indigo-100 bg-white p-6 shadow-sm">
+              <p className="text-sm font-semibold uppercase tracking-[0.2em] text-indigo-600">Guida del passo</p>
+              <h3 className="mt-3 text-lg font-semibold text-slate-900">{guidance.title}</h3>
+              <ul className="mt-4 space-y-3 text-sm text-slate-600">
+                {guidance.bullets.map((bullet) => (
+                  <li key={bullet} className="flex gap-3">
+                    <span className="mt-1 text-indigo-500">•</span>
+                    <span>{bullet}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+
+            <section className="rounded-3xl border border-emerald-100 bg-emerald-50/70 p-6 shadow-sm">
+              <p className="text-sm font-semibold uppercase tracking-[0.2em] text-emerald-700">Prossime azioni</p>
+              <div className="mt-4 space-y-3 text-sm text-slate-700">
+                <div className="rounded-2xl bg-white/80 p-4">
+                  <p className="font-medium">Passi completati</p>
+                  <p className="mt-1 text-slate-500">{state.completedSteps.length} completati, {state.skippedSteps.length} rimandati.</p>
+                </div>
+                <div className="rounded-2xl bg-white/80 p-4">
+                  <p className="font-medium">Obiettivo finale</p>
+                  <p className="mt-1 text-slate-500">Entrare nel dashboard con proprietà, fiscalità e checklist normativa impostate.</p>
+                </div>
+              </div>
+            </section>
+          </aside>
         </div>
       </div>
     </div>
