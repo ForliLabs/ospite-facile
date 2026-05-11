@@ -1,17 +1,15 @@
 // Unit tests for integration-bus.ts
 import {
-  StripeAdapter,
-  EmailAdapter,
-  WhatsAppAdapter,
-  GenericHttpAdapter,
-  IntegrationBus,
-  executeWithRetry,
   addToDeadLetterQueue,
+  EmailAdapter,
+  executeWithRetry,
   getDeadLetterQueue,
+  IntegrationBus,
   resolveDeadLetterEntry,
-  verifyStripeWebhook,
+  StripeAdapter,
   type IntegrationConfig,
   type RetryPolicy,
+  WhatsAppAdapter,
 } from "@/lib/integration-bus";
 
 const testConfig: IntegrationConfig = {
@@ -93,20 +91,24 @@ describe("Integration Bus", () => {
     it("should succeed on first attempt if result is ok", async () => {
       const adapter = new StripeAdapter(testConfig);
       const policy: RetryPolicy = { maxRetries: 3, baseDelayMs: 10, maxDelayMs: 100, backoffMultiplier: 2 };
-      const result = await executeWithRetry(adapter, {
-        priceId: "price_test",
-        successUrl: "https://a.com",
-        cancelUrl: "https://b.com",
-      }, policy);
+      const result = await executeWithRetry(
+        adapter,
+        {
+          priceId: "price_test",
+          successUrl: "https://a.com",
+          cancelUrl: "https://b.com",
+        },
+        policy
+      );
 
       expect(result.success).toBe(true);
     });
   });
 
   describe("Dead Letter Queue", () => {
-    it("should add and retrieve entries", () => {
-      const before = getDeadLetterQueue().length;
-      addToDeadLetterQueue({
+    it("should add and retrieve entries", async () => {
+      const before = await getDeadLetterQueue();
+      await addToDeadLetterQueue({
         provider: "stripe",
         operation: "checkout",
         payload: { test: true },
@@ -114,19 +116,27 @@ describe("Integration Bus", () => {
         attempts: 3,
       });
 
-      const after = getDeadLetterQueue();
-      expect(after.length).toBe(before + 1);
+      const after = await getDeadLetterQueue();
+      expect(after.length).toBe(before.length + 1);
       expect(after[after.length - 1].status).toBe("pending");
     });
 
-    it("should resolve entries", () => {
-      const queue = getDeadLetterQueue();
-      if (queue.length > 0) {
-        const id = queue[queue.length - 1].id;
-        expect(resolveDeadLetterEntry(id)).toBe(true);
-        const updated = getDeadLetterQueue().find(e => e.id === id);
-        expect(updated?.status).toBe("resolved");
-      }
+    it("should resolve entries", async () => {
+      await addToDeadLetterQueue({
+        provider: "stripe",
+        operation: "checkout",
+        payload: { test: true },
+        error: "timeout",
+        attempts: 3,
+      });
+
+      const queue = await getDeadLetterQueue();
+      const id = queue[0]?.id;
+      expect(id).toBeDefined();
+      expect(await resolveDeadLetterEntry(id!)).toBe(true);
+
+      const updated = (await getDeadLetterQueue()).find((entry) => entry.id === id);
+      expect(updated?.status).toBe("resolved");
     });
   });
 });

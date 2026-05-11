@@ -1,9 +1,5 @@
 // Unit tests for job-engine.ts
-import {
-  JobEngine,
-  parseCronInterval,
-  DEFAULT_SCHEDULES,
-} from "@/lib/job-engine";
+import { DEFAULT_SCHEDULES, JobEngine, parseCronInterval } from "@/lib/job-engine";
 
 describe("Job Engine", () => {
   let engine: JobEngine;
@@ -35,19 +31,19 @@ describe("Job Engine", () => {
   });
 
   describe("enqueue", () => {
-    it("should add job to queue", () => {
-      const job = engine.enqueue("ical_sync", { propertyId: "test" });
-      expect(job.id).toMatch(/^job_/);
+    it("should add job to queue", async () => {
+      const job = await engine.enqueue("ical_sync", { propertyId: "test" });
+      expect(typeof job.id).toBe("string");
       expect(job.status).toBe("pending");
-      expect(engine.getQueue()).toHaveLength(1);
+      expect(await engine.getQueue()).toHaveLength(1);
     });
 
-    it("should sort by priority", () => {
-      engine.enqueue("ical_sync", {}, { priority: "low" });
-      engine.enqueue("lifecycle_transition", {}, { priority: "critical" });
-      engine.enqueue("tax_reminder", {}, { priority: "normal" });
+    it("should sort by priority", async () => {
+      await engine.enqueue("ical_sync", {}, { priority: "low" });
+      await engine.enqueue("lifecycle_transition", {}, { priority: "critical" });
+      await engine.enqueue("tax_reminder", {}, { priority: "normal" });
 
-      const queue = engine.getQueue();
+      const queue = await engine.getQueue();
       expect(queue[0].priority).toBe("critical");
       expect(queue[1].priority).toBe("normal");
       expect(queue[2].priority).toBe("low");
@@ -56,13 +52,13 @@ describe("Job Engine", () => {
 
   describe("processNext", () => {
     it("should process pending job", async () => {
-      engine.enqueue("ical_sync", { propertyId: "p1" });
+      await engine.enqueue("ical_sync", { propertyId: "p1" });
       const result = await engine.processNext();
 
       expect(result).not.toBeNull();
       expect(result?.status).toBe("completed");
-      expect(engine.getQueue()).toHaveLength(0);
-      expect(engine.getHistory()).toHaveLength(1);
+      expect(await engine.getQueue()).toHaveLength(0);
+      expect(await engine.getHistory()).toHaveLength(1);
     });
 
     it("should return null when queue is empty", async () => {
@@ -71,7 +67,7 @@ describe("Job Engine", () => {
     });
 
     it("should fail for unknown job type", async () => {
-      engine.enqueue("unknown_type", {});
+      await engine.enqueue("unknown_type", {});
       const result = await engine.processNext();
 
       expect(result?.status).toBe("failed");
@@ -79,7 +75,7 @@ describe("Job Engine", () => {
     });
 
     it("should not process future-scheduled jobs", async () => {
-      engine.enqueue("ical_sync", {}, {
+      await engine.enqueue("ical_sync", {}, {
         scheduledFor: new Date(Date.now() + 60000),
       });
       const result = await engine.processNext();
@@ -88,8 +84,8 @@ describe("Job Engine", () => {
   });
 
   describe("getStats", () => {
-    it("should return engine statistics", () => {
-      const stats = engine.getStats();
+    it("should return engine statistics", async () => {
+      const stats = await engine.getStats();
       expect(stats.registeredHandlers).toBeGreaterThan(0);
       expect(stats.isRunning).toBe(false);
       expect(stats.queueLength).toBe(0);
@@ -99,7 +95,7 @@ describe("Job Engine", () => {
   describe("DEFAULT_SCHEDULES", () => {
     it("should define standard schedules", () => {
       expect(DEFAULT_SCHEDULES.length).toBeGreaterThanOrEqual(5);
-      expect(DEFAULT_SCHEDULES.every(s => s.type && s.cronExpression)).toBe(true);
+      expect(DEFAULT_SCHEDULES.every((schedule) => schedule.type && schedule.cronExpression)).toBe(true);
     });
   });
 });
