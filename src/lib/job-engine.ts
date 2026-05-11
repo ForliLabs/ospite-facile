@@ -270,6 +270,8 @@ export class JobEngine {
   private intervals: NodeJS.Timeout[] = [];
   private running = false;
   private processInterval: NodeJS.Timeout | null = null;
+  private fallbackQueue: JobDefinition[] = [];
+  private fallbackHistory: JobDefinition[] = [];
 
   constructor() {
     // Register default handlers
@@ -286,6 +288,95 @@ export class JobEngine {
 
   registerHandler(handler: JobHandler): void {
     this.handlers.set(handler.type, handler);
+  }
+
+  private compareJobs(left: JobDefinition, right: JobDefinition): number {
+    const priorityDifference = PRIORITY_TO_DB[left.priority] - PRIORITY_TO_DB[right.priority];
+    if (priorityDifference !== 0) return priorityDifference;
+
+    const leftScheduledAt = left.scheduledFor?.getTime() ?? 0;
+    const rightScheduledAt = right.scheduledFor?.getTime() ?? 0;
+    if (leftScheduledAt !== rightScheduledAt) return leftScheduledAt - rightScheduledAt;
+
+    return left.createdAt.getTime() - right.createdAt.getTime();
+  }
+
+  private sortFallbackQueue(): void {
+    this.fallbackQueue.sort((left, right) => this.compareJobs(left, right));
+  }
+
+  private async processFallbackNext(now: Date): Promise<JobDefinition | null> {
+    this.sortFallbackQueue();
+
+    const nextIndex = this.fallbackQueue.findIndex(
+      (job) => !job.scheduledFor || job.scheduledFor.getTime() <= now.getTime()
+    );
+
+    if (nextIndex === -1) return null;
+
+    const [job] = this.fallbackQueue.splice(nextIndex, 1);
+    const startedAt = new Date();
+    const attempt = job.retryCount + 1;
+    const handler = this.handlers.get(job.type);
+
+    if (!handler) {
+      const failedJob: JobDefinition = {
+        ...job,
+        status: 'failed',
+        retryCount: attempt,
+        error: `No handler registered for job type: ${job.type}`,
+        startedAt,
+        completedAt: new Date(),
+      };
+      this.fallbackHistory.unshift(failedJob);
+      return failedJob;
+    }
+
+    try {
+      const result = await handler.handle(job.payload);
+      const completedJob: JobDefinition = {
+        ...job,
+        status: 'completed',
+        retryCount: attempt,
+        result,
+        error: undefined,
+        startedAt,
+        completedAt: new Date(),
+        nextRunAt: undefined,
+      };
+      this.fallbackHistory.unshift(completedJob);
+      return completedJob;
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+      const shouldRetry = attempt < job.maxRetries;
+
+      if (shouldRetry) {
+        const retryAt = new Date(Date.now() + 1000 * Math.pow(2, attempt));
+        const retryJob: JobDefinition = {
+          ...job,
+          status: 'pending',
+          retryCount: attempt,
+          error: errorMessage,
+          startedAt,
+          scheduledFor: retryAt,
+          nextRunAt: retryAt,
+        };
+        this.fallbackQueue.push(retryJob);
+        this.sortFallbackQueue();
+        return retryJob;
+      }
+
+      const failedJob: JobDefinition = {
+        ...job,
+        status: 'failed',
+        retryCount: attempt,
+        error: errorMessage,
+        startedAt,
+        completedAt: new Date(),
+      };
+      this.fallbackHistory.unshift(failedJob);
+      return failedJob;
+    }
   }
 
   async enqueue(
@@ -311,6 +402,8 @@ export class JobEngine {
 
       return mapPersistedJob(record);
     } catch {
+      this.fallbackQueue.push(fallbackJob);
+      this.sortFallbackQueue();
       return fallbackJob;
     }
   }
@@ -333,7 +426,7 @@ export class JobEngine {
         },
       });
 
-      if (!job) return null;
+      if (!job) return this.processFallbackNext(now);
 
       const startedAt = new Date();
       const claimed = await prisma.job.updateMany({
@@ -461,7 +554,7 @@ export class JobEngine {
         return mapPersistedJob(updatedJob);
       }
     } catch {
-      return null;
+      return this.processFallbackNext(now);
     }
   }
 
@@ -515,9 +608,11 @@ export class JobEngine {
         },
       });
 
-      return jobs.map(mapPersistedJob);
+      return [...jobs.map(mapPersistedJob), ...this.fallbackQueue].sort((left, right) =>
+        this.compareJobs(left, right)
+      );
     } catch {
-      return [];
+      return [...this.fallbackQueue].sort((left, right) => this.compareJobs(left, right));
     }
   }
 
@@ -537,9 +632,21 @@ export class JobEngine {
         },
       });
 
-      return jobs.map(mapPersistedJob);
+      return [...jobs.map(mapPersistedJob), ...this.fallbackHistory]
+        .sort(
+          (left, right) =>
+            (right.completedAt ?? right.createdAt).getTime() -
+            (left.completedAt ?? left.createdAt).getTime()
+        )
+        .slice(0, limit);
     } catch {
-      return [];
+      return [...this.fallbackHistory]
+        .sort(
+          (left, right) =>
+            (right.completedAt ?? right.createdAt).getTime() -
+            (left.completedAt ?? left.createdAt).getTime()
+        )
+        .slice(0, limit);
     }
   }
 
@@ -547,6 +654,10 @@ export class JobEngine {
   getHandlerTypes(): string[] { return Array.from(this.handlers.keys()); }
 
   async getStats(): Promise<JobEngineStats> {
+    const fallbackPendingJobs = this.fallbackQueue.filter((job) => job.status === 'pending').length;
+    const fallbackCompletedJobs = this.fallbackHistory.filter((job) => job.status === 'completed').length;
+    const fallbackFailedJobs = this.fallbackHistory.filter((job) => job.status === 'failed').length;
+
     try {
       const [queueLength, pendingJobs, runningJobs, completedJobs, failedJobs] = await prisma.$transaction([
         prisma.job.count({ where: { status: { in: ['pending', 'running'] } } }),
@@ -557,22 +668,22 @@ export class JobEngine {
       ]);
 
       return {
-        queueLength,
-        pendingJobs,
+        queueLength: queueLength + this.fallbackQueue.length,
+        pendingJobs: pendingJobs + fallbackPendingJobs,
         runningJobs,
-        completedJobs,
-        failedJobs,
+        completedJobs: completedJobs + fallbackCompletedJobs,
+        failedJobs: failedJobs + fallbackFailedJobs,
         activeSchedules: this.schedules.filter(s => s.enabled).length,
         registeredHandlers: this.handlers.size,
         isRunning: this.running,
       };
     } catch {
       return {
-        queueLength: 0,
-        pendingJobs: 0,
+        queueLength: this.fallbackQueue.length,
+        pendingJobs: fallbackPendingJobs,
         runningJobs: 0,
-        completedJobs: 0,
-        failedJobs: 0,
+        completedJobs: fallbackCompletedJobs,
+        failedJobs: fallbackFailedJobs,
         activeSchedules: this.schedules.filter(s => s.enabled).length,
         registeredHandlers: this.handlers.size,
         isRunning: this.running,
