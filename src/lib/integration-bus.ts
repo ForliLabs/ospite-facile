@@ -101,7 +101,7 @@ export class StripeAdapter implements IntegrationAdapter<StripeCheckoutRequest, 
   private consecutiveFailures = 0;
 
   constructor(private config: IntegrationConfig) {
-    this.status = config.apiKey ? 'healthy' : 'unconfigured';
+    this.status = config.testMode || config.apiKey ? 'healthy' : 'unconfigured';
   }
 
   async execute(request: StripeCheckoutRequest): Promise<IntegrationResult<StripeCheckoutResponse>> {
@@ -162,6 +162,18 @@ export class StripeAdapter implements IntegrationAdapter<StripeCheckoutRequest, 
 
   async healthCheck(): Promise<IntegrationHealthStatus> {
     const start = Date.now();
+    if (this.config.testMode) {
+      return {
+        provider: this.provider,
+        status: 'healthy',
+        lastCheckAt: new Date().toISOString(),
+        latencyMs: Date.now() - start,
+        errorRate: 0,
+        consecutiveFailures: this.consecutiveFailures,
+        message: 'Stripe adapter running in test mode',
+      };
+    }
+
     if (!this.config.apiKey) {
       return {
         provider: this.provider,
@@ -207,7 +219,7 @@ export class EmailAdapter implements IntegrationAdapter<EmailRequest, EmailRespo
   private consecutiveFailures = 0;
 
   constructor(private config: IntegrationConfig) {
-    this.status = config.apiKey ? 'healthy' : 'unconfigured';
+    this.status = config.testMode || config.apiKey ? 'healthy' : 'unconfigured';
   }
 
   async execute(request: EmailRequest): Promise<IntegrationResult<EmailResponse>> {
@@ -296,7 +308,7 @@ export class WhatsAppAdapter implements IntegrationAdapter<WhatsAppRequest, What
   private consecutiveFailures = 0;
 
   constructor(private config: IntegrationConfig & { accountSid?: string }) {
-    this.status = config.apiKey && config.accountSid ? 'healthy' : 'unconfigured';
+    this.status = config.testMode || (config.apiKey && config.accountSid) ? 'healthy' : 'unconfigured';
   }
 
   async execute(request: WhatsAppRequest): Promise<IntegrationResult<WhatsAppResponse>> {
@@ -502,6 +514,7 @@ export async function verifyStripeWebhook(
 // --- Dead Letter Queue persistence ---
 
 const DEAD_LETTER_JOB_TYPE = 'integration_dead_letter';
+const inMemoryDeadLetterQueue: DeadLetterEntry[] = [];
 
 type DeadLetterPayload = {
   provider: IntegrationProvider;
@@ -544,7 +557,17 @@ export async function addToDeadLetterQueue(
       },
     });
   } catch {
-    // Ignore DLQ persistence failures to avoid masking the original integration error.
+    inMemoryDeadLetterQueue.push({
+      id: `dlq_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      provider: entry.provider,
+      operation: entry.operation,
+      payload: entry.payload,
+      error: entry.error,
+      attempts: entry.attempts,
+      firstAttemptAt: timestamp,
+      lastAttemptAt: timestamp,
+      status: 'pending',
+    });
   }
 }
 
@@ -571,7 +594,7 @@ export async function getDeadLetterQueue(): Promise<DeadLetterEntry[]> {
       };
     });
   } catch {
-    return [];
+    return [...inMemoryDeadLetterQueue].reverse();
   }
 }
 
@@ -584,7 +607,13 @@ export async function resolveDeadLetterEntry(id: string): Promise<boolean> {
       },
     });
 
-    if (!record) return false;
+    if (!record) {
+      const inMemoryEntry = inMemoryDeadLetterQueue.find((entry) => entry.id === id);
+      if (!inMemoryEntry) return false;
+      inMemoryEntry.status = 'resolved';
+      inMemoryEntry.lastAttemptAt = new Date().toISOString();
+      return true;
+    }
 
     const existingPayload = safeParseDeadLetterPayload(record.payload);
     const now = new Date().toISOString();
@@ -606,7 +635,11 @@ export async function resolveDeadLetterEntry(id: string): Promise<boolean> {
 
     return true;
   } catch {
-    return false;
+    const inMemoryEntry = inMemoryDeadLetterQueue.find((entry) => entry.id === id);
+    if (!inMemoryEntry) return false;
+    inMemoryEntry.status = 'resolved';
+    inMemoryEntry.lastAttemptAt = new Date().toISOString();
+    return true;
   }
 }
 
