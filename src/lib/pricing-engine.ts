@@ -232,8 +232,9 @@ function shouldApplyRule(
   daysUntil: number
 ): boolean {
   const { conditions } = rule;
+  const activeDaysOfWeek = conditions.daysOfWeek ?? (rule.type === "weekend_uplift" ? [5, 6] : undefined);
 
-  if (conditions.daysOfWeek && !conditions.daysOfWeek.includes(dayOfWeek)) {
+  if (activeDaysOfWeek && !activeDaysOfWeek.includes(dayOfWeek)) {
     return false;
   }
 
