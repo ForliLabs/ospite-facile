@@ -1,36 +1,66 @@
+import { revalidatePath } from "next/cache";
+import { jsonError, requireApiSession } from "@/lib/api-auth";
 import { prisma } from "@/lib/prisma";
+import { communicationDispatchSchema, validate } from "@/lib/validation";
+
+const allowedChannels = new Set(["email", "whatsapp", "in_app"]);
 
 export async function GET() {
+  const auth = await requireApiSession(["owner", "manager"]);
+  if (auth instanceof Response) {
+    return auth;
+  }
+
   try {
     const templates = await prisma.communicationTemplate.findMany({
+      where: { isActive: true },
       orderBy: [{ trigger: "asc" }, { language: "asc" }],
     });
 
     return Response.json(templates);
   } catch {
-    return Response.json({ error: "Errore interno" }, { status: 500 });
+    return jsonError("Errore interno", 500);
   }
 }
 
 export async function POST(request: Request) {
+  const auth = await requireApiSession(["owner", "manager"]);
+  if (auth instanceof Response) {
+    return auth;
+  }
+
   try {
-    const { bookingId, channel, message, trigger } = await request.json();
-
-    if (!bookingId || !channel || !message) {
-      return Response.json(
-        { error: "bookingId, channel e message sono obbligatori" },
-        { status: 400 }
-      );
+    const body = await request.json();
+    const validation = validate(communicationDispatchSchema, body);
+    if (!validation.success) {
+      return jsonError(validation.errors.join(", "), 400);
     }
 
-    const booking = await prisma.booking.findUnique({ where: { id: bookingId } });
+    const channel = validation.data.channel.trim().toLowerCase();
+    if (!allowedChannels.has(channel)) {
+      return jsonError("Canale non supportato", 400);
+    }
+
+    const booking = await prisma.booking.findFirst({
+      where: {
+        id: validation.data.bookingId,
+        property: { userId: auth.session.userId },
+      },
+      include: {
+        property: true,
+      },
+    });
+
     if (!booking) {
-      return Response.json({ error: "Prenotazione non trovata" }, { status: 404 });
+      return jsonError("Prenotazione non trovata", 404);
     }
+
+    const trigger = validation.data.trigger?.trim();
+    const message = validation.data.message.trim();
 
     const log = await prisma.communicationLog.create({
       data: {
-        bookingId,
+        bookingId: booking.id,
         channel,
         body: message,
         subject: trigger ? `Trigger: ${trigger}` : "Messaggio manuale",
@@ -46,8 +76,11 @@ export async function POST(request: Request) {
       },
     });
 
-    return Response.json(log);
+    revalidatePath("/dashboard/communications");
+    revalidatePath(`/dashboard/properties/${booking.propertyId}`);
+
+    return Response.json(log, { status: 201 });
   } catch {
-    return Response.json({ error: "Errore interno" }, { status: 500 });
+    return jsonError("Errore interno", 500);
   }
 }

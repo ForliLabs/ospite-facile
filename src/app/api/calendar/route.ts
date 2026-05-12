@@ -1,83 +1,121 @@
+import { getOwnedPropertyIds, jsonError, requireApiSession } from "@/lib/api-auth";
 import { prisma } from "@/lib/prisma";
 
 export async function GET(request: Request) {
+  const auth = await requireApiSession(["owner", "manager"]);
+  if (auth instanceof Response) {
+    return auth;
+  }
+
   try {
+    const propertyIds = await getOwnedPropertyIds(auth.session.userId);
+    if (propertyIds.length === 0) {
+      return Response.json({ bookings: [], blocks: [], cleaningTasks: [] });
+    }
+
     const { searchParams } = new URL(request.url);
     const startDate = searchParams.get("startDate");
     const endDate = searchParams.get("endDate");
 
-    const bookings = await prisma.booking.findMany({
-      include: { property: { select: { id: true, name: true } } },
-      orderBy: { startDate: "asc" },
-    });
+    const [bookings, blocks, cleaningTasks] = await Promise.all([
+      prisma.booking.findMany({
+        where: { propertyId: { in: propertyIds } },
+        include: { property: { select: { id: true, name: true } } },
+        orderBy: { startDate: "asc" },
+      }),
+      prisma.calendarBlock.findMany({
+        where: { propertyId: { in: propertyIds } },
+        orderBy: { startDate: "asc" },
+      }),
+      prisma.cleaningTask.findMany({
+        where: { propertyId: { in: propertyIds } },
+        include: { property: { select: { id: true, name: true } } },
+        orderBy: { createdAt: "desc" },
+      }),
+    ]);
 
-    const blocks = await prisma.calendarBlock.findMany({
-      orderBy: { startDate: "asc" },
-    });
-
-    const cleaningTasks = await prisma.cleaningTask.findMany({
-      include: { property: { select: { id: true, name: true } } },
-      orderBy: { scheduledAt: "asc" },
-    });
-
-    // Filter by date range if provided
     const filteredBookings = startDate && endDate
-      ? bookings.filter((b) => b.startDate <= endDate && b.endDate >= startDate)
+      ? bookings.filter((booking) => booking.startDate <= endDate && booking.endDate >= startDate)
       : bookings;
 
     const filteredBlocks = startDate && endDate
-      ? blocks.filter((b) => b.startDate <= endDate && b.endDate >= startDate)
+      ? blocks.filter((block) => block.startDate <= endDate && block.endDate >= startDate)
       : blocks;
 
     return Response.json({
-      bookings: filteredBookings.map((b) => ({
-        id: b.id,
-        propertyId: b.propertyId,
-        propertyName: b.property.name,
-        guestName: b.guestName,
-        startDate: b.startDate,
-        endDate: b.endDate,
-        channel: b.channel,
+      bookings: filteredBookings.map((booking) => ({
+        id: booking.id,
+        propertyId: booking.propertyId,
+        propertyName: booking.property.name,
+        guestName: booking.guestName,
+        startDate: booking.startDate,
+        endDate: booking.endDate,
+        channel: booking.channel,
         type: "booking" as const,
       })),
-      blocks: filteredBlocks.map((b) => ({
-        id: b.id,
-        propertyId: b.propertyId,
-        startDate: b.startDate,
-        endDate: b.endDate,
-        reason: b.reason,
-        notes: b.notes,
+      blocks: filteredBlocks.map((block) => ({
+        id: block.id,
+        propertyId: block.propertyId,
+        startDate: block.startDate,
+        endDate: block.endDate,
+        reason: block.reason,
+        notes: block.notes,
         type: "block" as const,
       })),
-      cleaningTasks: cleaningTasks.map((c) => ({
-        id: c.id,
-        propertyId: c.propertyId,
-        propertyName: c.property.name,
-        scheduledDate: c.scheduledAt?.toISOString().split("T")[0] ?? "",
-        status: c.status,
+      cleaningTasks: cleaningTasks.map((task) => ({
+        id: task.id,
+        propertyId: task.propertyId,
+        propertyName: task.property.name,
+        scheduledDate: task.scheduledAt?.toISOString().split("T")[0] ?? "",
+        status: task.status,
         type: "cleaning" as const,
       })),
     });
   } catch {
-    return Response.json({ error: "Errore interno" }, { status: 500 });
+    return jsonError("Errore interno", 500);
   }
 }
 
 export async function POST(request: Request) {
+  const auth = await requireApiSession(["owner", "manager"]);
+  if (auth instanceof Response) {
+    return auth;
+  }
+
   try {
-    const { action, ...data } = await request.json();
+    const propertyIds = await getOwnedPropertyIds(auth.session.userId);
+    const { action, ...data } = await request.json() as {
+      action?: string;
+      propertyIds?: string[];
+      startDate?: string;
+      endDate?: string;
+      reason?: string;
+      notes?: string;
+      blockId?: string;
+    };
 
     if (action === "block") {
-      const { propertyIds, startDate, endDate, reason, notes } = data;
+      const selectedPropertyIds = data.propertyIds ?? [];
+      const isAuthorized = selectedPropertyIds.every((propertyId) => propertyIds.includes(propertyId));
 
-      if (!propertyIds?.length || !startDate || !endDate) {
-        return Response.json({ error: "propertyIds, startDate e endDate sono obbligatori" }, { status: 400 });
+      if (!selectedPropertyIds.length || !data.startDate || !data.endDate) {
+        return jsonError("propertyIds, startDate e endDate sono obbligatori", 400);
+      }
+
+      if (!isAuthorized) {
+        return jsonError("Una o più proprietà non sono autorizzate", 403);
       }
 
       const blocks = await Promise.all(
-        propertyIds.map((propertyId: string) =>
+        selectedPropertyIds.map((propertyId) =>
           prisma.calendarBlock.create({
-            data: { propertyId, startDate, endDate, reason: reason ?? "", notes: notes ?? "" },
+            data: {
+              propertyId,
+              startDate: data.startDate!,
+              endDate: data.endDate!,
+              reason: data.reason ?? "",
+              notes: data.notes ?? "",
+            },
           })
         )
       );
@@ -86,12 +124,27 @@ export async function POST(request: Request) {
     }
 
     if (action === "unblock") {
-      await prisma.calendarBlock.delete({ where: { id: data.blockId } });
+      if (!data.blockId) {
+        return jsonError("blockId obbligatorio", 400);
+      }
+
+      const block = await prisma.calendarBlock.findFirst({
+        where: {
+          id: data.blockId,
+          propertyId: { in: propertyIds },
+        },
+      });
+
+      if (!block) {
+        return jsonError("Blocco non trovato", 404);
+      }
+
+      await prisma.calendarBlock.delete({ where: { id: block.id } });
       return Response.json({ success: true });
     }
 
-    return Response.json({ error: "Azione non valida" }, { status: 400 });
+    return jsonError("Azione non valida", 400);
   } catch {
-    return Response.json({ error: "Errore interno" }, { status: 500 });
+    return jsonError("Errore interno", 500);
   }
 }

@@ -1,6 +1,12 @@
 import { integrationBus, getDeadLetterQueue, resolveDeadLetterEntry } from "@/lib/integration-bus";
+import { jsonError, requireApiSession } from "@/lib/api-auth";
 
 export async function GET() {
+  const auth = await requireApiSession(["owner", "manager"]);
+  if (auth instanceof Response) {
+    return auth;
+  }
+
   try {
     const health = await integrationBus.healthCheckAll();
     const deadLetters = await getDeadLetterQueue();
@@ -9,26 +15,34 @@ export async function GET() {
       integrations: health,
       deadLetterQueue: {
         total: deadLetters.length,
-        pending: deadLetters.filter(e => e.status === 'pending').length,
+        pending: deadLetters.filter((entry) => entry.status === "pending").length,
         entries: deadLetters.slice(0, 50),
       },
     });
   } catch {
-    return Response.json({ error: "Errore interno" }, { status: 500 });
+    return jsonError("Errore interno", 500);
   }
 }
 
 export async function PATCH(request: Request) {
-  try {
-    const { deadLetterId, action } = await request.json();
+  const auth = await requireApiSession(["owner", "manager"]);
+  if (auth instanceof Response) {
+    return auth;
+  }
 
-    if (action === 'resolve' && deadLetterId) {
+  try {
+    const { deadLetterId, action } = await request.json() as {
+      deadLetterId?: string;
+      action?: string;
+    };
+
+    if (action === "resolve" && deadLetterId) {
       const resolved = await resolveDeadLetterEntry(deadLetterId);
       return Response.json({ resolved });
     }
 
-    return Response.json({ error: "Azione non valida" }, { status: 400 });
+    return jsonError("Azione non valida", 400);
   } catch {
-    return Response.json({ error: "Errore interno" }, { status: 500 });
+    return jsonError("Errore interno", 500);
   }
 }
