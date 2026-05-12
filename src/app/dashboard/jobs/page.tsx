@@ -129,7 +129,13 @@ export default function JobsPage() {
     }
   }, []);
 
-  useEffect(() => { fetchData(); }, [fetchData]);
+  useEffect(() => {
+    const timeoutId = window.setTimeout(() => {
+      void fetchData();
+    }, 0);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [fetchData]);
 
   const handleAction = async (action: string, extra: Record<string, unknown> = {}) => {
     await fetch("/api/jobs", {

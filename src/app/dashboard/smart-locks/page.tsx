@@ -98,7 +98,13 @@ export default function SmartLocksPage() {
     }
   }, []);
 
-  useEffect(() => { fetchData(); }, [fetchData]);
+  useEffect(() => {
+    const timeoutId = window.setTimeout(() => {
+      void fetchData();
+    }, 0);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [fetchData]);
 
   const handleAction = async (action: string, params: Record<string, unknown> = {}) => {
     await fetch("/api/smart-locks", {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import { ErrorState } from "@/components/ui-states";
 
 interface Municipality {
   name: string;
@@ -29,6 +30,7 @@ export default function ComplianceEnginePage() {
   const [regions, setRegions] = useState<Region[]>([]);
   const [municipalities, setMunicipalities] = useState<Municipality[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [selectedProvince, setSelectedProvince] = useState("");
   const [taxCalc, setTaxCalc] = useState<{
     municipality: string;
@@ -37,28 +39,62 @@ export default function ComplianceEnginePage() {
     nights: number;
   }>({ municipality: "Forlì", guests: 2, childGuests: 0, nights: 3 });
   const [taxResult, setTaxResult] = useState<TaxResult | null>(null);
+  const [calcError, setCalcError] = useState<string | null>(null);
+  const [isCalculating, setIsCalculating] = useState(false);
 
   const fetchData = useCallback(async () => {
+    setError(null);
     try {
       const [regionsRes, muniRes] = await Promise.all([
         fetch("/api/compliance-engine?action=regions"),
         fetch("/api/compliance-engine?action=municipalities"),
       ]);
+
+      if (!regionsRes.ok || !muniRes.ok) {
+        const body = await (regionsRes.ok ? muniRes : regionsRes).json().catch(() => null);
+        throw new Error(body?.error ?? "Impossibile caricare il motore compliance.");
+      }
+
       setRegions(await regionsRes.json());
       setMunicipalities(await muniRes.json());
-    } catch {
-      // ignore
+    } catch (fetchError) {
+      setError(fetchError instanceof Error ? fetchError.message : "Errore inatteso.");
     } finally {
       setLoading(false);
     }
   }, []);
 
-  useEffect(() => { fetchData(); }, [fetchData]);
+  useEffect(() => {
+    const timeoutId = window.setTimeout(() => {
+      void fetchData();
+    }, 0);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [fetchData]);
+
+  const filteredMunicipalities = selectedProvince
+    ? municipalities.filter((municipality) => municipality.province === selectedProvince)
+    : municipalities;
+  const municipalityOptions = filteredMunicipalities.length ? filteredMunicipalities : municipalities;
+
+  const handleProvinceChange = (province: string) => {
+    setSelectedProvince(province);
+
+    const nextOptions = province
+      ? municipalities.filter((municipality) => municipality.province === province)
+      : municipalities;
+
+    if (nextOptions.length && !nextOptions.some((municipality) => municipality.name === taxCalc.municipality)) {
+      setTaxCalc((current) => ({ ...current, municipality: nextOptions[0].name }));
+    }
+  };
 
   const calculateTax = async () => {
+    setCalcError(null);
+    setIsCalculating(true);
     try {
-      const province = municipalities.find(m => m.name === taxCalc.municipality)?.province ?? "FC";
-      const res = await fetch("/api/compliance-engine", {
+      const province = municipalityOptions.find((municipality) => municipality.name === taxCalc.municipality)?.province ?? "FC";
+      const response = await fetch("/api/compliance-engine", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -70,9 +106,18 @@ export default function ComplianceEnginePage() {
           nights: taxCalc.nights,
         }),
       });
-      setTaxResult(await res.json());
-    } catch {
-      // ignore
+
+      const payload = await response.json().catch(() => null);
+      if (!response.ok) {
+        throw new Error(payload?.error ?? "Calcolo non disponibile.");
+      }
+
+      setTaxResult(payload as TaxResult);
+    } catch (calculationError) {
+      setTaxResult(null);
+      setCalcError(calculationError instanceof Error ? calculationError.message : "Errore inatteso.");
+    } finally {
+      setIsCalculating(false);
     }
   };
 
@@ -80,32 +125,31 @@ export default function ComplianceEnginePage() {
     return (
       <div className="p-6">
         <div className="animate-pulse space-y-4">
-          <div className="h-8 bg-gray-200 rounded w-1/3" />
-          <div className="h-32 bg-gray-200 rounded" />
+          <div className="h-8 w-1/3 rounded bg-gray-200" />
+          <div className="h-32 rounded bg-gray-200" />
         </div>
       </div>
     );
   }
 
-  const filteredMunicipalities = selectedProvince
-    ? municipalities.filter(m => m.province === selectedProvince)
-    : municipalities;
+  if (error) {
+    return <ErrorState message={error} onRetry={() => void fetchData()} />;
+  }
 
   return (
-    <div className="p-6 space-y-8">
+    <div className="space-y-8 p-6">
       <div>
         <h1 className="text-2xl font-bold text-gray-900">🗺️ Compliance Multi-Regione</h1>
-        <p className="text-gray-600 mt-1">
-          Motore di compliance configurabile per regione, provincia e comune
+        <p className="mt-1 text-gray-600">
+          Motore di compliance configurabile per regione, provincia e comune.
         </p>
       </div>
 
-      {/* Regions Grid */}
       <div>
-        <h2 className="text-lg font-semibold mb-4">Province Supportate</h2>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+        <h2 className="mb-4 text-lg font-semibold">Province supportate</h2>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
           {regions.map((region) => (
-            <div key={region.id} className="bg-white rounded-lg border p-4 shadow-sm">
+            <div key={region.id} className="rounded-lg border bg-white p-4 shadow-sm">
               <h3 className="font-semibold text-gray-900">{region.provinceName}</h3>
               <p className="text-xs text-gray-500">{region.regionName}</p>
               <div className="mt-3 space-y-1 text-sm">
@@ -118,65 +162,88 @@ export default function ComplianceEnginePage() {
         </div>
       </div>
 
-      {/* Tax Calculator */}
-      <div className="bg-white rounded-lg border p-6 shadow-sm">
-        <h2 className="text-lg font-semibold mb-4">🧮 Calcolatore Tassa di Soggiorno</h2>
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-4">
+      <div className="rounded-lg border bg-white p-6 shadow-sm">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Comune</label>
+            <h2 className="text-lg font-semibold">🧮 Calcolatore Tassa di Soggiorno</h2>
+            <p className="text-sm text-gray-500">Filtra per provincia e verifica subito il risultato con gestione esplicita degli errori.</p>
+          </div>
+          <label className="text-sm font-medium text-gray-700">
+            Provincia
+            <select
+              value={selectedProvince}
+              onChange={(event) => handleProvinceChange(event.target.value)}
+              className="mt-1 w-full rounded-lg border px-3 py-2 text-sm sm:w-52"
+            >
+              <option value="">Tutte le province</option>
+              {regions.map((region) => (
+                <option key={region.provinceCode} value={region.provinceCode}>{region.provinceName}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+
+        <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-4">
+          <div>
+            <label className="mb-1 block text-sm font-medium text-gray-700">Comune</label>
             <select
               value={taxCalc.municipality}
-              onChange={(e) => setTaxCalc(prev => ({ ...prev, municipality: e.target.value }))}
+              onChange={(event) => setTaxCalc((current) => ({ ...current, municipality: event.target.value }))}
               className="w-full rounded-lg border px-3 py-2 text-sm"
             >
-              {municipalities.map(m => (
-                <option key={`${m.province}-${m.name}`} value={m.name}>
-                  {m.name} ({m.province}) — €{m.rate}/p/n
+              {municipalityOptions.map((municipality) => (
+                <option key={`${municipality.province}-${municipality.name}`} value={municipality.name}>
+                  {municipality.name} ({municipality.province}) — €{municipality.rate}/p/n
                 </option>
               ))}
             </select>
           </div>
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Ospiti</label>
+            <label className="mb-1 block text-sm font-medium text-gray-700">Ospiti</label>
             <input
               type="number"
               min={0}
               value={taxCalc.guests}
-              onChange={(e) => setTaxCalc(prev => ({ ...prev, guests: parseInt(e.target.value) || 0 }))}
+              onChange={(event) => setTaxCalc((current) => ({ ...current, guests: parseInt(event.target.value, 10) || 0 }))}
               className="w-full rounded-lg border px-3 py-2 text-sm"
             />
           </div>
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Bambini esenti</label>
+            <label className="mb-1 block text-sm font-medium text-gray-700">Bambini esenti</label>
             <input
               type="number"
               min={0}
               value={taxCalc.childGuests}
-              onChange={(e) => setTaxCalc(prev => ({ ...prev, childGuests: parseInt(e.target.value) || 0 }))}
+              onChange={(event) => setTaxCalc((current) => ({ ...current, childGuests: parseInt(event.target.value, 10) || 0 }))}
               className="w-full rounded-lg border px-3 py-2 text-sm"
             />
           </div>
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Notti</label>
+            <label className="mb-1 block text-sm font-medium text-gray-700">Notti</label>
             <input
               type="number"
               min={0}
               value={taxCalc.nights}
-              onChange={(e) => setTaxCalc(prev => ({ ...prev, nights: parseInt(e.target.value) || 0 }))}
+              onChange={(event) => setTaxCalc((current) => ({ ...current, nights: parseInt(event.target.value, 10) || 0 }))}
               className="w-full rounded-lg border px-3 py-2 text-sm"
             />
           </div>
         </div>
-        <button
-          onClick={calculateTax}
-          className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700"
-        >
-          Calcola
-        </button>
 
-        {taxResult && (
-          <div className="mt-4 p-4 bg-indigo-50 rounded-lg">
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center">
+          <button
+            onClick={() => void calculateTax()}
+            disabled={isCalculating}
+            className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-60"
+          >
+            {isCalculating ? "Calcolo in corso…" : "Calcola"}
+          </button>
+          {calcError ? <p className="text-sm text-rose-600">{calcError}</p> : null}
+        </div>
+
+        {taxResult ? (
+          <div className="mt-4 rounded-lg bg-indigo-50 p-4">
+            <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
               <div>
                 <p className="text-xs text-gray-500">Tassa Totale</p>
                 <p className="text-2xl font-bold text-indigo-700">€{taxResult.totalTax.toFixed(2)}</p>
@@ -194,34 +261,21 @@ export default function ComplianceEnginePage() {
                 <p className="text-lg font-semibold">{taxResult.taxableNights}</p>
               </div>
             </div>
-            {taxResult.exemptions.length > 0 && (
+            {taxResult.exemptions.length > 0 ? (
               <div className="mt-3">
-                <p className="text-xs text-gray-500 mb-1">Esenzioni disponibili:</p>
-                <ul className="text-sm text-gray-700 list-disc list-inside">
-                  {taxResult.exemptions.map((e, i) => <li key={i}>{e}</li>)}
+                <p className="mb-1 text-xs text-gray-500">Esenzioni disponibili:</p>
+                <ul className="list-inside list-disc text-sm text-gray-700">
+                  {taxResult.exemptions.map((exemption) => <li key={exemption}>{exemption}</li>)}
                 </ul>
               </div>
-            )}
+            ) : null}
           </div>
-        )}
+        ) : null}
       </div>
 
-      {/* Municipality Table */}
       <div>
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-lg font-semibold">Comuni Configurati ({filteredMunicipalities.length})</h2>
-          <select
-            value={selectedProvince}
-            onChange={(e) => setSelectedProvince(e.target.value)}
-            className="rounded-lg border px-3 py-1.5 text-sm"
-          >
-            <option value="">Tutte le province</option>
-            {regions.map(r => (
-              <option key={r.provinceCode} value={r.provinceCode}>{r.provinceName}</option>
-            ))}
-          </select>
-        </div>
-        <div className="bg-white rounded-lg border shadow-sm overflow-hidden">
+        <h2 className="mb-4 text-lg font-semibold">Comuni configurati ({municipalityOptions.length})</h2>
+        <div className="overflow-hidden rounded-lg border bg-white shadow-sm">
           <table className="min-w-full divide-y divide-gray-200">
             <thead className="bg-gray-50">
               <tr>
@@ -231,11 +285,11 @@ export default function ComplianceEnginePage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-200">
-              {filteredMunicipalities.map((mun) => (
-                <tr key={`${mun.province}-${mun.name}`}>
-                  <td className="px-4 py-3 text-sm font-medium">{mun.name}</td>
-                  <td className="px-4 py-3 text-sm text-gray-500">{mun.province}</td>
-                  <td className="px-4 py-3 text-sm font-mono">€{mun.rate.toFixed(2)}</td>
+              {municipalityOptions.map((municipality) => (
+                <tr key={`${municipality.province}-${municipality.name}`}>
+                  <td className="px-4 py-3 text-sm font-medium">{municipality.name}</td>
+                  <td className="px-4 py-3 text-sm text-gray-500">{municipality.province}</td>
+                  <td className="px-4 py-3 text-sm font-mono">€{municipality.rate.toFixed(2)}</td>
                 </tr>
               ))}
             </tbody>

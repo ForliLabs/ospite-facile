@@ -1,4 +1,5 @@
 import { formatDate } from "@/lib/data";
+import { requireAuth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import {
   DEFAULT_TEMPLATES,
@@ -10,6 +11,7 @@ import {
   type CommunicationTrigger,
   type TemplateVariables,
 } from "@/lib/communication";
+import { CommunicationsWorkbench } from "./communications-workbench";
 
 const triggerOrder: CommunicationTrigger[] = [
   "booking_confirmed",
@@ -50,8 +52,14 @@ function formatDateTime(value: Date | null) {
 }
 
 export default async function CommunicationsPage() {
-  const [logs, upcomingBookings] = await Promise.all([
+  const session = await requireAuth();
+  const [logs, upcomingBookings, templates] = await Promise.all([
     prisma.communicationLog.findMany({
+      where: {
+        booking: {
+          property: { userId: session.userId },
+        },
+      },
       include: {
         booking: {
           include: { property: true },
@@ -62,19 +70,43 @@ export default async function CommunicationsPage() {
     }),
     prisma.booking.findMany({
       where: {
+        property: { userId: session.userId },
         endDate: {
           gte: new Date().toISOString().slice(0, 10),
         },
       },
       include: { property: true },
       orderBy: { startDate: "asc" },
-      take: 4,
+      take: 6,
+    }),
+    prisma.communicationTemplate.findMany({
+      where: { isActive: true },
+      orderBy: [{ trigger: "asc" }, { language: "asc" }],
     }),
   ]);
 
+  const templateSource = templates.length
+    ? templates.map((template) => ({
+        trigger: template.trigger as CommunicationTrigger,
+        language: template.language as "it" | "en" | "de" | "fr",
+        subject: template.subject,
+        body: template.body,
+      }))
+    : DEFAULT_TEMPLATES;
+
   const groupedTemplates = triggerOrder.map((trigger) => ({
     trigger,
-    templates: DEFAULT_TEMPLATES.filter((template) => template.trigger === trigger),
+    templates: templateSource.filter((template) => template.trigger === trigger),
+  }));
+
+  const bookingOptions = upcomingBookings.map((booking) => ({
+    id: booking.id,
+    guestName: booking.guestName,
+    propertyName: booking.property.name,
+    startDate: booking.startDate,
+    endDate: booking.endDate,
+    checkInTime: booking.checkInTime,
+    checkOutTime: booking.checkoutTime,
   }));
 
   return (
@@ -85,75 +117,89 @@ export default async function CommunicationsPage() {
         </p>
         <h1 className="mt-3 text-3xl font-bold sm:text-4xl">Comunicazioni ospiti</h1>
         <p className="mt-3 max-w-3xl text-sm text-indigo-100 sm:text-base">
-          Template organizzati per trigger, anteprima multi-lingua e cronologia recente dei messaggi inviati dal sistema.
+          Template organizzati per trigger, anteprima multi-lingua, cronologia recente e adesso anche invio manuale assistito dallo stesso workflow.
         </p>
       </section>
+
+      <CommunicationsWorkbench bookings={bookingOptions} />
 
       <section className="grid gap-6 xl:grid-cols-[1.1fr_0.9fr]">
         <div className="rounded-3xl border border-indigo-100 bg-white p-6 shadow-sm">
           <h2 className="text-lg font-semibold text-slate-900">Programmazione automatica messaggi</h2>
           <div className="mt-4 space-y-4">
-            {upcomingBookings.map((booking) => {
-              const schedule = getScheduledMessages(booking.startDate, booking.endDate);
+            {upcomingBookings.length ? (
+              upcomingBookings.map((booking) => {
+                const schedule = getScheduledMessages(booking.startDate, booking.endDate);
 
-              return (
-                <article key={booking.id} className="rounded-2xl border border-slate-100 p-4">
-                  <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-                    <div>
-                      <p className="font-medium text-slate-900">{booking.guestName}</p>
-                      <p className="text-sm text-slate-500">{booking.property.name}</p>
-                    </div>
-                    <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">
-                      {formatDate(booking.startDate)} → {formatDate(booking.endDate)}
-                    </span>
-                  </div>
-
-                  <div className="mt-4 space-y-2 text-sm text-slate-600">
-                    {schedule.length ? (
-                      schedule.map((item) => (
-                        <div
-                          key={`${booking.id}-${item.trigger}`}
-                          className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-3"
-                        >
-                          <span>{getTriggerLabel(item.trigger)}</span>
-                          <span className="font-medium text-slate-900">
-                            {formatDateTime(item.scheduledAt)}
-                          </span>
-                        </div>
-                      ))
-                    ) : (
-                      <div className="rounded-xl bg-slate-50 px-3 py-3 text-slate-500">
-                        Nessun invio programmato per questo soggiorno.
+                return (
+                  <article key={booking.id} className="rounded-2xl border border-slate-100 p-4">
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                      <div>
+                        <p className="font-medium text-slate-900">{booking.guestName}</p>
+                        <p className="text-sm text-slate-500">{booking.property.name}</p>
                       </div>
-                    )}
-                  </div>
-                </article>
-              );
-            })}
+                      <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">
+                        {formatDate(booking.startDate)} → {formatDate(booking.endDate)}
+                      </span>
+                    </div>
+
+                    <div className="mt-4 space-y-2 text-sm text-slate-600">
+                      {schedule.length ? (
+                        schedule.map((item) => (
+                          <div
+                            key={`${booking.id}-${item.trigger}`}
+                            className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-3"
+                          >
+                            <span>{getTriggerLabel(item.trigger)}</span>
+                            <span className="font-medium text-slate-900">
+                              {formatDateTime(item.scheduledAt)}
+                            </span>
+                          </div>
+                        ))
+                      ) : (
+                        <div className="rounded-xl bg-slate-50 px-3 py-3 text-slate-500">
+                          Nessun invio programmato per questo soggiorno.
+                        </div>
+                      )}
+                    </div>
+                  </article>
+                );
+              })
+            ) : (
+              <div className="rounded-2xl border border-dashed border-slate-200 px-4 py-6 text-sm text-slate-500">
+                Nessuna prenotazione imminente da orchestrare.
+              </div>
+            )}
           </div>
         </div>
 
         <div className="rounded-3xl border border-indigo-100 bg-white p-6 shadow-sm">
           <h2 className="text-lg font-semibold text-slate-900">Log comunicazioni recenti</h2>
           <div className="mt-4 space-y-3">
-            {logs.map((log) => (
-              <article key={log.id} className="rounded-2xl border border-slate-100 p-4 text-sm text-slate-600">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <p className="font-medium text-slate-900">{log.booking.guestName}</p>
-                    <p className="text-slate-500">{log.booking.property.name}</p>
+            {logs.length ? (
+              logs.map((log) => (
+                <article key={log.id} className="rounded-2xl border border-slate-100 p-4 text-sm text-slate-600">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <p className="font-medium text-slate-900">{log.booking.guestName}</p>
+                      <p className="text-slate-500">{log.booking.property.name}</p>
+                    </div>
+                    <span className="rounded-full bg-purple-50 px-3 py-1 text-xs font-semibold text-purple-700">
+                      {getChannelLabel(log.channel as CommunicationChannel)}
+                    </span>
                   </div>
-                  <span className="rounded-full bg-purple-50 px-3 py-1 text-xs font-semibold text-purple-700">
-                    {getChannelLabel(log.channel as CommunicationChannel)}
-                  </span>
-                </div>
-                <p className="mt-3 text-slate-700">{log.note || log.subject || log.body}</p>
-                <div className="mt-3 flex items-center justify-between text-xs text-slate-400">
-                  <span>{log.status}</span>
-                  <span>{formatDateTime(log.sentAt)}</span>
-                </div>
-              </article>
-            ))}
+                  <p className="mt-3 text-slate-700">{log.note || log.subject || log.body}</p>
+                  <div className="mt-3 flex items-center justify-between text-xs text-slate-400">
+                    <span>{log.status}</span>
+                    <span>{formatDateTime(log.sentAt)}</span>
+                  </div>
+                </article>
+              ))
+            ) : (
+              <div className="rounded-2xl border border-dashed border-slate-200 px-4 py-6 text-sm text-slate-500">
+                Nessun log disponibile: i messaggi inviati appariranno qui in ordine cronologico.
+              </div>
+            )}
           </div>
         </div>
       </section>
