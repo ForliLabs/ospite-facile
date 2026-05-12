@@ -81,17 +81,17 @@ export const test = base.extend<{
   propertiesPage: PropertiesPage;
   healthPage: HealthPage;
 }>({
-  loginPage: async ({ page }, use) => {
-    await use(new LoginPage(page));
+  loginPage: async ({ page }, applyFixture) => {
+    await applyFixture(new LoginPage(page));
   },
-  dashboardPage: async ({ page }, use) => {
-    await use(new DashboardPage(page));
+  dashboardPage: async ({ page }, applyFixture) => {
+    await applyFixture(new DashboardPage(page));
   },
-  propertiesPage: async ({ page }, use) => {
-    await use(new PropertiesPage(page));
+  propertiesPage: async ({ page }, applyFixture) => {
+    await applyFixture(new PropertiesPage(page));
   },
-  healthPage: async ({ page }, use) => {
-    await use(new HealthPage(page));
+  healthPage: async ({ page }, applyFixture) => {
+    await applyFixture(new HealthPage(page));
   },
 });
 
