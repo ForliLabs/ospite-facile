@@ -26,13 +26,21 @@ export interface ConflictInfo {
 /**
  * Parse an iCal feed string into structured events
  */
+function normalizeICalContent(icalString: string): string {
+  return icalString
+    .replace(/\r\n/g, "\n")
+    .replace(/\r/g, "\n")
+    .replace(/\n[ \t]/g, "");
+}
+
 export function parseICal(icalString: string): ICalEventData[] {
   const events: ICalEventData[] = [];
-  const eventBlocks = icalString.split("BEGIN:VEVENT");
+  const normalized = normalizeICalContent(icalString);
+  const eventBlocks = normalized.split("BEGIN:VEVENT");
 
   for (let i = 1; i < eventBlocks.length; i++) {
     const block = eventBlocks[i].split("END:VEVENT")[0];
-    const lines = block.split("\n").map((l) => l.trim());
+    const lines = block.split("\n").map((l) => l.trim()).filter(Boolean);
 
     const getValue = (key: string): string => {
       const line = lines.find((l) => l.startsWith(key + ":") || l.startsWith(key + ";"));
@@ -109,6 +117,10 @@ export function detectConflicts(
 
   for (const local of localEvents) {
     for (const external of externalEvents) {
+      if (local.uid === external.uid) {
+        continue;
+      }
+
       if (datesOverlap(local.dtStart, local.dtEnd, external.dtStart, external.dtEnd)) {
         conflicts.push({
           date: `${local.dtStart} - ${local.dtEnd}`,
@@ -129,7 +141,12 @@ function datesOverlap(
   startB: string,
   endB: string
 ): boolean {
-  return startA < endB && startB < endA;
+  const startATime = new Date(`${startA}T00:00:00Z`).getTime();
+  const endATime = new Date(`${endA}T00:00:00Z`).getTime();
+  const startBTime = new Date(`${startB}T00:00:00Z`).getTime();
+  const endBTime = new Date(`${endB}T00:00:00Z`).getTime();
+
+  return startATime < endBTime && startBTime < endATime;
 }
 
 function formatICalDate(raw: string): string {
@@ -143,7 +160,7 @@ function formatICalDate(raw: string): string {
  * Generate a feed URL for a property's iCal export
  */
 export function getExportFeedUrl(propertyId: string, baseUrl: string): string {
-  return `${baseUrl}/api/ical/${propertyId}/feed.ics`;
+  return `${baseUrl}/api/ical/${propertyId}`;
 }
 
 /**
