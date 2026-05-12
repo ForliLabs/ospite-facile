@@ -1,4 +1,5 @@
 import { DashboardShell } from "@/components/dashboard";
+import { requireAuth } from "@/lib/auth";
 import {
   BarChart3,
   Bell,
@@ -189,11 +190,13 @@ const navigationItems = [
   },
 ];
 
-export default function DashboardLayout({
+export default async function DashboardLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  await requireAuth();
+
   return (
     <DashboardShell brand="Ospite Facile" items={navigationItems}>
       {children}
