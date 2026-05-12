@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 // ─── DataTable: sortable, filterable, paginated table ───
@@ -69,13 +69,22 @@ export function DataTable<T extends Record<string, unknown>>({
 
   function handleSort(key: string) {
     if (sortKey === key) {
-      setSortDir((d) => (d === "asc" ? "desc" : d === "desc" ? null : "asc"));
-      if (sortDir === "desc") setSortKey(null);
+      const nextDirection = sortDir === "asc" ? "desc" : sortDir === "desc" ? null : "asc";
+      setSortDir(nextDirection);
+      setSortKey(nextDirection ? key : null);
     } else {
       setSortKey(key);
       setSortDir("asc");
     }
     setPage(0);
+  }
+
+  function getAriaSort(columnKey: string) {
+    if (sortKey !== columnKey || !sortDir) {
+      return "none";
+    }
+
+    return sortDir === "asc" ? "ascending" : "descending";
   }
 
   return (
@@ -84,8 +93,12 @@ export function DataTable<T extends Record<string, unknown>>({
         <input
           type="text"
           value={search}
-          onChange={(e) => { setSearch(e.target.value); setPage(0); }}
+          onChange={(event) => {
+            setSearch(event.target.value);
+            setPage(0);
+          }}
           placeholder={searchPlaceholder}
+          aria-label={searchPlaceholder}
           className="w-full max-w-sm rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-100"
         />
       )}
@@ -97,19 +110,23 @@ export function DataTable<T extends Record<string, unknown>>({
               {columns.map((col) => (
                 <th
                   key={col.key}
-                  onClick={col.sortable ? () => handleSort(col.key) : undefined}
-                  className={cn(
-                    "px-4 py-3 text-left font-semibold text-slate-700",
-                    col.sortable && "cursor-pointer select-none hover:text-indigo-700",
-                    col.className
-                  )}
+                  aria-sort={col.sortable ? getAriaSort(col.key) : undefined}
+                  className={cn("px-4 py-3 text-left font-semibold text-slate-700", col.className)}
                 >
-                  <span className="inline-flex items-center gap-1">
-                    {col.header}
-                    {col.sortable && sortKey === col.key && (
-                      <span className="text-xs">{sortDir === "asc" ? "↑" : "↓"}</span>
-                    )}
-                  </span>
+                  {col.sortable ? (
+                    <button
+                      type="button"
+                      onClick={() => handleSort(col.key)}
+                      className="inline-flex items-center gap-1 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 hover:text-indigo-700"
+                    >
+                      {col.header}
+                      {sortKey === col.key && sortDir ? (
+                        <span className="text-xs">{sortDir === "asc" ? "↑" : "↓"}</span>
+                      ) : null}
+                    </button>
+                  ) : (
+                    <span>{col.header}</span>
+                  )}
                 </th>
               ))}
             </tr>
@@ -125,10 +142,21 @@ export function DataTable<T extends Record<string, unknown>>({
               paged.map((row) => (
                 <tr
                   key={rowKey(row)}
+                  tabIndex={onRowClick ? 0 : undefined}
                   onClick={onRowClick ? () => onRowClick(row) : undefined}
+                  onKeyDown={
+                    onRowClick
+                      ? (event) => {
+                          if (event.key === "Enter" || event.key === " ") {
+                            event.preventDefault();
+                            onRowClick(row);
+                          }
+                        }
+                      : undefined
+                  }
                   className={cn(
                     "border-b border-slate-50 transition-colors",
-                    onRowClick && "cursor-pointer hover:bg-indigo-50/50"
+                    onRowClick && "cursor-pointer hover:bg-indigo-50/50 focus-visible:bg-indigo-50/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                   )}
                 >
                   {columns.map((col) => (
@@ -150,14 +178,16 @@ export function DataTable<T extends Record<string, unknown>>({
           </span>
           <div className="flex gap-2">
             <button
-              onClick={() => setPage((p) => Math.max(0, p - 1))}
+              type="button"
+              onClick={() => setPage((currentPage) => Math.max(0, currentPage - 1))}
               disabled={page === 0}
               className="rounded-lg border border-slate-200 px-3 py-1.5 text-slate-600 transition-colors hover:bg-slate-50 disabled:opacity-40"
             >
               ← Indietro
             </button>
             <button
-              onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
+              type="button"
+              onClick={() => setPage((currentPage) => Math.min(totalPages - 1, currentPage + 1))}
               disabled={page >= totalPages - 1}
               className="rounded-lg border border-slate-200 px-3 py-1.5 text-slate-600 transition-colors hover:bg-slate-50 disabled:opacity-40"
             >

@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [Iteration 2] - 2026-05-15
+### Added
+- Added a keyboard-first dashboard command palette with quick navigation across the rental operations workspace.
+
+### Improved
+- Improved dropdown, modal, tabs, and data-table accessibility with better keyboard support, focus management, and ARIA semantics.
+
 ## [Iteration 1] - 2026-05-15
 ### Added
 - Added repository housekeeping files: `LICENSE`, `.editorconfig`, and this changelog.

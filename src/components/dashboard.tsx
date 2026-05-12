@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { Menu, X } from "lucide-react";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { Menu, Search, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { LocaleSwitcher } from "@/components/locale-switcher";
 import { useTranslation } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils";
@@ -23,10 +23,54 @@ interface DashboardLayoutProps {
 
 export function DashboardShell({ brand, items, children }: DashboardLayoutProps) {
   const pathname = usePathname();
+  const router = useRouter();
   const { t } = useTranslation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [commandQuery, setCommandQuery] = useState("");
+  const [selectedCommandIndex, setSelectedCommandIndex] = useState(0);
+  const commandInputRef = useRef<HTMLInputElement>(null);
 
   const primaryMobileItems = useMemo(() => items.slice(0, 5), [items]);
+  const commandItems = useMemo(
+    () =>
+      items.map((item) => {
+        const label = item.labelKey ? t(item.labelKey) : item.label ?? item.href;
+        return {
+          href: item.href,
+          label,
+          searchText: `${label} ${item.href.replaceAll("/", " ")}`.toLowerCase(),
+          icon: item.icon,
+        };
+      }),
+    [items, t]
+  );
+  const filteredCommandItems = useMemo(() => {
+    if (!commandQuery.trim()) {
+      return commandItems;
+    }
+
+    const normalizedQuery = commandQuery.trim().toLowerCase();
+    return commandItems.filter((item) => item.searchText.includes(normalizedQuery));
+  }, [commandItems, commandQuery]);
+
+  const closeCommandPalette = useCallback(() => {
+    setPaletteOpen(false);
+    setCommandQuery("");
+    setSelectedCommandIndex(0);
+  }, []);
+
+  const openCommandPalette = useCallback(() => {
+    setPaletteOpen(true);
+    setCommandQuery("");
+    setSelectedCommandIndex(0);
+  }, []);
+
+  const activateCommand = useCallback((href: string) => {
+    closeCommandPalette();
+    setMobileMenuOpen(false);
+    router.push(href);
+  }, [closeCommandPalette, router]);
 
   useEffect(() => {
     if (!mobileMenuOpen) return undefined;
@@ -45,6 +89,65 @@ export function DashboardShell({ brand, items, children }: DashboardLayoutProps)
     };
   }, [mobileMenuOpen]);
 
+  useEffect(() => {
+    if (!paletteOpen) {
+      return;
+    }
+
+    const frame = requestAnimationFrame(() => commandInputRef.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [paletteOpen]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        if (isTextInputElement(event.target)) {
+          return;
+        }
+
+        event.preventDefault();
+        setPaletteOpen((currentOpen) => !currentOpen);
+        setCommandQuery("");
+        setSelectedCommandIndex(0);
+        return;
+      }
+
+      if (!paletteOpen) {
+        return;
+      }
+
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeCommandPalette();
+        return;
+      }
+
+      if (!filteredCommandItems.length) {
+        return;
+      }
+
+      if (event.key === "ArrowDown") {
+        event.preventDefault();
+        setSelectedCommandIndex((currentIndex) => (currentIndex + 1) % filteredCommandItems.length);
+      }
+
+      if (event.key === "ArrowUp") {
+        event.preventDefault();
+        setSelectedCommandIndex((currentIndex) =>
+          (currentIndex - 1 + filteredCommandItems.length) % filteredCommandItems.length
+        );
+      }
+
+      if (event.key === "Enter") {
+        event.preventDefault();
+        activateCommand(filteredCommandItems[selectedCommandIndex]?.href ?? filteredCommandItems[0].href);
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [activateCommand, closeCommandPalette, filteredCommandItems, paletteOpen, selectedCommandIndex]);
+
   return (
     <div className="flex min-h-screen bg-slate-50">
       <aside className="hidden w-72 flex-shrink-0 border-r border-indigo-100 bg-white lg:block">
@@ -55,6 +158,19 @@ export function DashboardShell({ brand, items, children }: DashboardLayoutProps)
             </Link>
             <p className="mt-1 text-sm text-slate-500">{t("common.tagline")}</p>
             <LocaleSwitcher className="mt-4" />
+            <button
+              type="button"
+              onClick={openCommandPalette}
+              className="mt-4 inline-flex w-full items-center justify-between rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-medium text-slate-600 transition hover:border-indigo-200 hover:text-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              aria-haspopup="dialog"
+              aria-expanded={paletteOpen}
+            >
+              <span className="inline-flex items-center gap-2">
+                <Search className="h-4 w-4" />
+                Vai a una sezione
+              </span>
+              <span className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-400">⌘K</span>
+            </button>
           </div>
           <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4" aria-label="Navigazione dashboard">
             {items.map((item) => renderNavItem(item, pathname, t, true))}
@@ -90,14 +206,96 @@ export function DashboardShell({ brand, items, children }: DashboardLayoutProps)
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <div className="border-b border-indigo-100 px-5 py-4">
+            <div className="space-y-3 border-b border-indigo-100 px-5 py-4">
               <LocaleSwitcher />
+              <button
+                type="button"
+                onClick={openCommandPalette}
+                className="inline-flex w-full items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-medium text-slate-600 transition hover:border-indigo-200 hover:text-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                aria-haspopup="dialog"
+                aria-expanded={paletteOpen}
+              >
+                <Search className="h-4 w-4" />
+                Apri command palette
+              </button>
             </div>
             <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4" aria-label="Menu mobile dashboard">
               {items.map((item) => renderNavItem(item, pathname, t, false, () => setMobileMenuOpen(false)))}
             </nav>
           </aside>
         </>
+      ) : null}
+
+      {paletteOpen ? (
+        <div className="fixed inset-0 z-[60] flex items-start justify-center bg-slate-950/40 p-4 pt-20 backdrop-blur-sm" onClick={closeCommandPalette}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="dashboard-command-palette-title"
+            className="w-full max-w-2xl overflow-hidden rounded-3xl border border-indigo-100 bg-white shadow-2xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <p id="dashboard-command-palette-title" className="sr-only">Command palette dashboard</p>
+            <div className="border-b border-slate-100 px-4 py-4">
+              <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-3 py-3">
+                <Search className="h-4 w-4 text-slate-400" />
+                <input
+                  ref={commandInputRef}
+                  type="text"
+                  value={commandQuery}
+                  onChange={(event) => {
+                    setCommandQuery(event.target.value);
+                    setSelectedCommandIndex(0);
+                  }}
+                  placeholder="Vai a proprietà, compliance, pricing…"
+                  aria-label="Cerca una sezione della dashboard"
+                  className="w-full bg-transparent text-sm text-slate-700 outline-none placeholder:text-slate-400"
+                />
+                <span className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-400">Esc</span>
+              </div>
+            </div>
+            <div className="max-h-[60vh] overflow-y-auto p-3">
+              {filteredCommandItems.length ? (
+                <div role="listbox" aria-label="Risultati command palette" className="space-y-2">
+                  {filteredCommandItems.map((item, index) => {
+                    const isActive = index === selectedCommandIndex;
+                    const isCurrent = item.href === "/dashboard"
+                      ? pathname === item.href
+                      : pathname === item.href || pathname.startsWith(item.href + "/");
+
+                    return (
+                      <button
+                        key={item.href}
+                        type="button"
+                        role="option"
+                        aria-selected={isActive}
+                        onMouseEnter={() => setSelectedCommandIndex(index)}
+                        onClick={() => activateCommand(item.href)}
+                        className={cn(
+                          "flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500",
+                          isActive ? "bg-indigo-50 text-indigo-700" : "text-slate-700 hover:bg-slate-50"
+                        )}
+                      >
+                        <span className="flex h-9 w-9 items-center justify-center rounded-2xl bg-white text-slate-500 ring-1 ring-slate-200">
+                          {item.icon}
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-sm font-semibold text-slate-900">{item.label}</span>
+                          <span className="block text-xs text-slate-500">{item.href}</span>
+                        </span>
+                        {isCurrent ? <span className="text-xs font-semibold text-indigo-500">Attivo</span> : null}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="rounded-2xl border border-dashed border-slate-200 px-4 py-8 text-center text-sm text-slate-500">
+                  Nessun risultato: prova con il nome della sezione o parte dell&apos;URL.
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
       ) : null}
 
       <main className="flex-1 overflow-y-auto pb-24 lg:pb-0">
@@ -109,16 +307,28 @@ export function DashboardShell({ brand, items, children }: DashboardLayoutProps)
               </Link>
               <p className="mt-1 line-clamp-1 text-sm text-slate-500">{t("common.tagline")}</p>
             </div>
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen(true)}
-              className="inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-slate-200 bg-white text-slate-700 shadow-sm transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-              aria-expanded={mobileMenuOpen}
-              aria-controls="mobile-dashboard-menu"
-              aria-label="Apri menu di navigazione"
-            >
-              <Menu className="h-5 w-5" />
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={openCommandPalette}
+                className="inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-slate-200 bg-white text-slate-700 shadow-sm transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                aria-haspopup="dialog"
+                aria-expanded={paletteOpen}
+                aria-label="Apri command palette"
+              >
+                <Search className="h-5 w-5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(true)}
+                className="inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-slate-200 bg-white text-slate-700 shadow-sm transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                aria-expanded={mobileMenuOpen}
+                aria-controls="mobile-dashboard-menu"
+                aria-label="Apri menu di navigazione"
+              >
+                <Menu className="h-5 w-5" />
+              </button>
+            </div>
           </div>
         </header>
         <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">{children}</div>
@@ -152,6 +362,14 @@ export function DashboardShell({ brand, items, children }: DashboardLayoutProps)
       </nav>
     </div>
   );
+}
+
+function isTextInputElement(target: EventTarget | null) {
+  if (!(target instanceof HTMLElement)) {
+    return false;
+  }
+
+  return Boolean(target.closest('input, textarea, select, [contenteditable="true"]'));
 }
 
 function renderNavItem(
