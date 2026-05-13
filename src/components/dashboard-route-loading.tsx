@@ -2,7 +2,7 @@ import { CardSkeleton, Skeleton, TableSkeleton } from "@/components/ui";
 
 export function DashboardRouteLoading() {
   return (
-    <div className="space-y-8">
+    <div className="space-y-8" role="status" aria-busy="true" aria-label="Caricamento sezione…">
       <section className="rounded-3xl border border-indigo-100 bg-white p-8 shadow-sm">
         <Skeleton className="h-4 w-40" />
         <Skeleton className="mt-4 h-10 w-2/3" />

@@ -225,7 +225,7 @@ export default async function PropertiesPage() {
     <div className="space-y-8">
       <section className="rounded-3xl border border-indigo-100 bg-gradient-to-r from-indigo-600 via-indigo-600 to-purple-600 p-8 text-white shadow-lg shadow-indigo-200">
         <p className="text-sm font-semibold uppercase tracking-[0.2em] text-indigo-100">
-          Workflow proprietà · iteration 2
+          Workflow proprietà
         </p>
         <h1 className="mt-3 text-3xl font-bold sm:text-4xl">Workspace portfolio e handoff operativi</h1>
         <p className="mt-3 max-w-3xl text-sm text-indigo-100 sm:text-base">
