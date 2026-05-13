@@ -74,6 +74,37 @@
     "adminHealth": "Salute Sistema",
     "analytics": "Analisi Ricavi"
   },
+  "navSection": {
+    "core": "Principale",
+    "operations": "Operatività",
+    "finance": "Finanza e Ricavi",
+    "compliance": "Normativa",
+    "distribution": "Distribuzione",
+    "intelligence": "Intelligenza",
+    "system": "Sistema"
+  },
+  "agenda": {
+    "todayTitle": "Agenda di oggi",
+    "noItems": "Nessuna attività per oggi. Buon riposo!",
+    "checkIn": "Check-in",
+    "checkOut": "Check-out",
+    "cleaning": "Pulizia",
+    "guests": "ospiti",
+    "at": "ore",
+    "setupTitle": "Configura il tuo spazio operativo",
+    "setupStep1Title": "Completa onboarding",
+    "setupStep1Desc": "Imposta proprietà, fiscalità e checklist normativa iniziale.",
+    "setupStep2Title": "Collega i canali",
+    "setupStep2Desc": "Sincronizza iCal e attiva booking site e notifiche operative.",
+    "setupStep3Title": "Verifica arrivi e pulizie",
+    "setupStep3Desc": "Controlla check-in imminenti e task del team prima del primo soggiorno.",
+    "openOnboarding": "Apri onboarding",
+    "viewCalendar": "Vedi calendario"
+  },
+  "sampleData": {
+    "bannerTitle": "Dati di esempio",
+    "bannerDescription": "Questa pagina mostra dati dimostrativi. I contenuti reali appariranno dopo la configurazione delle proprietà e delle prenotazioni."
+  },
   "dashboard": {
     "title": "Dashboard operativa property manager",
     "subtitle": "Tutto sotto controllo, dalle prenotazioni alla normativa.",
@@ -172,5 +203,13 @@
     "contactHost": "Contatta il proprietario",
     "receipt": "Ricevuta",
     "thankYou": "Grazie per il soggiorno!"
+  },
+  "dashboardShell": {
+    "openCommandPalette": "Apri command palette",
+    "searchDashboard": "Cerca una sezione della dashboard",
+    "moreSections": "Altre sezioni",
+    "active": "Attivo",
+    "moreButton": "Altro",
+    "noCommandResults": "Nessun risultato: prova con il nome della sezione o parte dell'URL."
   }
 }

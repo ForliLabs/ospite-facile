@@ -1,5 +1,6 @@
 import { generateDateRange, getChannelColor, getCurrentWeekRange } from "@/lib/calendar-command";
 import { bookings, properties, getPropertyName } from "@/lib/data";
+import { SampleDataBanner } from "@/components/sample-data-banner";
 
 const weekRange = getCurrentWeekRange();
 const dates = generateDateRange(weekRange.start, 14);
@@ -26,6 +27,7 @@ function formatDateShort(dateStr: string): string {
 export default function CalendarCenterPage() {
   return (
     <div className="space-y-8">
+      <SampleDataBanner />
       <div>
         <h1 className="text-3xl font-bold text-slate-900">Calendario Command Center</h1>
         <p className="mt-2 text-sm text-slate-500">

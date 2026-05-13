@@ -8,6 +8,26 @@ import { DEFAULT_TEMPLATES } from "../src/lib/communication";
 const adapter = new PrismaBetterSqlite3({ url: "file:dev.db" });
 const prisma = new PrismaClient({ adapter });
 
+/** Format a Date as YYYY-MM-DD for booking date fields. */
+function toDateStr(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
+/** Return a new Date offset by `days` from `base`. */
+function addDays(base: Date, days: number): Date {
+  const d = new Date(base);
+  d.setDate(d.getDate() + days);
+  return d;
+}
+
+/** Human-readable short timestamp relative to today, e.g. "12 mag · 18:20". */
+function relativeTimestamp(daysOffset: number, time: string): string {
+  const d = addDays(new Date(), daysOffset);
+  const day = d.getDate();
+  const months = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"];
+  return `${day} ${months[d.getMonth()]} · ${time}`;
+}
+
 async function seed() {
   console.log("🌱 Seeding database...");
 
@@ -173,7 +193,18 @@ async function seed() {
     },
   });
 
-  // Create compliance records
+  // All dates below are relative to today for realistic demo data
+  const today = new Date();
+
+  // Create compliance records — deadlines relative to today
+  const compDeadline1 = addDays(today, 3);
+  const compDeadline2 = addDays(today, 5);
+  const compDeadline3 = addDays(today, 7);
+  const fmtDeadline = (d: Date) => {
+    const months = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"];
+    return `${d.getDate()} ${months[d.getMonth()]}`;
+  };
+
   await prisma.compliance.createMany({
     data: [
       {
@@ -182,7 +213,7 @@ async function seed() {
         cinStatus: "Registrato",
         tassaRiscossa: 126,
         tassaDaVersare: 24,
-        tassaScadenza: "16 mag",
+        tassaScadenza: fmtDeadline(compDeadline1),
         istatStatus: "Inviato",
       },
       {
@@ -191,7 +222,7 @@ async function seed() {
         cinStatus: "Registrato",
         tassaRiscossa: 84,
         tassaDaVersare: 18,
-        tassaScadenza: "18 mag",
+        tassaScadenza: fmtDeadline(compDeadline2),
         istatStatus: "Da inviare",
       },
       {
@@ -200,7 +231,7 @@ async function seed() {
         cinStatus: "Registrato",
         tassaRiscossa: 60,
         tassaDaVersare: 32,
-        tassaScadenza: "20 mag",
+        tassaScadenza: fmtDeadline(compDeadline3),
         istatStatus: "Inviato",
       },
     ],
@@ -237,15 +268,17 @@ async function seed() {
   ];
   await prisma.complianceCheckItem.createMany({ data: complianceItems });
 
-  // Create bookings
+  // Create bookings — dates are relative to today for realistic demo data
+
+  // bk1: active booking (started yesterday, ends in 2 days) — current guest
   const bk1 = await prisma.booking.create({
     data: {
       id: "bk-001",
       propertyId: prop1.id,
       guestName: "Giulia Rossi",
       guestEmail: "giulia@example.com",
-      startDate: "2026-05-13",
-      endDate: "2026-05-16",
+      startDate: toDateStr(addDays(today, -1)),
+      endDate: toDateStr(addDays(today, 2)),
       channel: "Airbnb",
       checkInTime: "15:00",
       checkoutTime: "10:00",
@@ -256,14 +289,15 @@ async function seed() {
     },
   });
 
+  // bk2: active booking (started yesterday, ends tomorrow) — current guest
   const bk2 = await prisma.booking.create({
     data: {
       id: "bk-002",
       propertyId: prop2.id,
       guestName: "Thomas Weber",
       guestEmail: "thomas@example.de",
-      startDate: "2026-05-13",
-      endDate: "2026-05-15",
+      startDate: toDateStr(addDays(today, -1)),
+      endDate: toDateStr(addDays(today, 1)),
       channel: "Booking.com",
       checkInTime: "16:30",
       checkoutTime: "10:30",
@@ -274,14 +308,15 @@ async function seed() {
     },
   });
 
+  // bk3: upcoming check-in (arrives in 2 days)
   const bk3 = await prisma.booking.create({
     data: {
       id: "bk-003",
       propertyId: prop3.id,
       guestName: "Elena Bianchi",
       guestEmail: "elena@example.com",
-      startDate: "2026-05-15",
-      endDate: "2026-05-18",
+      startDate: toDateStr(addDays(today, 2)),
+      endDate: toDateStr(addDays(today, 5)),
       channel: "Sito diretto",
       checkInTime: "15:30",
       checkoutTime: "10:00",
@@ -292,14 +327,15 @@ async function seed() {
     },
   });
 
+  // bk4: upcoming (arrives in 5 days) — documents missing
   const bk4 = await prisma.booking.create({
     data: {
       id: "bk-004",
       propertyId: prop1.id,
       guestName: "Marco De Santis",
       guestEmail: "marco@example.com",
-      startDate: "2026-05-18",
-      endDate: "2026-05-21",
+      startDate: toDateStr(addDays(today, 5)),
+      endDate: toDateStr(addDays(today, 8)),
       channel: "Airbnb",
       checkInTime: "14:30",
       checkoutTime: "10:00",
@@ -310,14 +346,15 @@ async function seed() {
     },
   });
 
+  // bk5: upcoming (arrives in 7 days)
   const bk5 = await prisma.booking.create({
     data: {
       id: "bk-005",
       propertyId: prop2.id,
       guestName: "Sofia Neri",
       guestEmail: "sofia@example.com",
-      startDate: "2026-05-20",
-      endDate: "2026-05-23",
+      startDate: toDateStr(addDays(today, 7)),
+      endDate: toDateStr(addDays(today, 10)),
       channel: "Booking.com",
       checkInTime: "17:00",
       checkoutTime: "10:00",
@@ -328,23 +365,61 @@ async function seed() {
     },
   });
 
+  // bk6: past booking (completed 5 days ago) — for history
+  await prisma.booking.create({
+    data: {
+      id: "bk-006",
+      propertyId: prop3.id,
+      guestName: "Anna Conti",
+      guestEmail: "anna.conti@example.com",
+      startDate: toDateStr(addDays(today, -8)),
+      endDate: toDateStr(addDays(today, -5)),
+      channel: "Airbnb",
+      checkInTime: "14:00",
+      checkoutTime: "10:00",
+      checkInStatus: "Confermato",
+      documents: "Ricevuti",
+      totalAmount: 402,
+      guests: 3,
+    },
+  });
+
+  // bk7: past booking (completed 3 days ago)
+  await prisma.booking.create({
+    data: {
+      id: "bk-007",
+      propertyId: prop1.id,
+      guestName: "Pierre Dupont",
+      guestEmail: "pierre@example.fr",
+      startDate: toDateStr(addDays(today, -6)),
+      endDate: toDateStr(addDays(today, -3)),
+      channel: "Booking.com",
+      checkInTime: "15:00",
+      checkoutTime: "10:00",
+      checkInStatus: "Confermato",
+      documents: "Ricevuti",
+      totalAmount: 276,
+      guests: 2,
+    },
+  });
+
   // Communication logs
   const commLogs = [
-    { bookingId: bk1.id, channel: "in_app", note: "Messaggio di benvenuto inviato con guida parcheggio.", timestamp: "12 mag · 18:20" },
-    { bookingId: bk1.id, channel: "in_app", note: "Confermata fascia oraria di arrivo alle 17:30.", timestamp: "13 mag · 09:10" },
-    { bookingId: bk2.id, channel: "in_app", note: "Inviato codice smart lock e video tutorial accesso.", timestamp: "12 mag · 20:05" },
-    { bookingId: bk2.id, channel: "in_app", note: "Richiesta foto documento prima dell'arrivo.", timestamp: "13 mag · 08:45" },
-    { bookingId: bk3.id, channel: "in_app", note: "Ricevuto acconto e inviata conferma prenotazione diretta.", timestamp: "11 mag · 16:00" },
-    { bookingId: bk3.id, channel: "in_app", note: "Condivisa guida casa e contatto assistenza locale.", timestamp: "13 mag · 11:30" },
-    { bookingId: bk4.id, channel: "in_app", note: "Prenotazione confermata, inviato modulo registrazione ospiti.", timestamp: "12 mag · 12:50" },
-    { bookingId: bk5.id, channel: "in_app", note: "Ospite interessata al late check-out, risposta inviata.", timestamp: "13 mag · 10:00" },
+    { bookingId: bk1.id, channel: "in_app", note: "Messaggio di benvenuto inviato con guida parcheggio.", timestamp: relativeTimestamp(-2, "18:20") },
+    { bookingId: bk1.id, channel: "in_app", note: "Confermata fascia oraria di arrivo alle 17:30.", timestamp: relativeTimestamp(-1, "09:10") },
+    { bookingId: bk2.id, channel: "in_app", note: "Inviato codice smart lock e video tutorial accesso.", timestamp: relativeTimestamp(-2, "20:05") },
+    { bookingId: bk2.id, channel: "in_app", note: "Richiesta foto documento prima dell'arrivo.", timestamp: relativeTimestamp(-1, "08:45") },
+    { bookingId: bk3.id, channel: "in_app", note: "Ricevuto acconto e inviata conferma prenotazione diretta.", timestamp: relativeTimestamp(-3, "16:00") },
+    { bookingId: bk3.id, channel: "in_app", note: "Condivisa guida casa e contatto assistenza locale.", timestamp: relativeTimestamp(-1, "11:30") },
+    { bookingId: bk4.id, channel: "in_app", note: "Prenotazione confermata, inviato modulo registrazione ospiti.", timestamp: relativeTimestamp(-2, "12:50") },
+    { bookingId: bk5.id, channel: "in_app", note: "Ospite interessata al late check-out, risposta inviata.", timestamp: relativeTimestamp(-1, "10:00") },
   ];
   await prisma.communicationLog.createMany({ data: commLogs });
 
   // Alloggiati filings
   await prisma.alloggiatiFilng.createMany({
     data: [
-      { bookingId: bk1.id, status: "Inviato", filedAt: new Date("2026-05-13T18:00:00Z"), receiptUrl: "RIC-001" },
+      { bookingId: bk1.id, status: "Inviato", filedAt: addDays(today, -1), receiptUrl: "RIC-001" },
       { bookingId: bk2.id, status: "Programmato" },
       { bookingId: bk3.id, status: "Da inviare" },
       { bookingId: bk4.id, status: "Da inviare" },
@@ -355,7 +430,7 @@ async function seed() {
   // Tassa di soggiorno records
   await prisma.tassaDiSoggiorno.createMany({
     data: [
-      { bookingId: bk1.id, municipality: "Forlì", ratePerPerson: 2.0, totalGuests: 2, nights: 3, totalTax: 12, status: "Incassata", collectedAt: new Date() },
+      { bookingId: bk1.id, municipality: "Forlì", ratePerPerson: 2.0, totalGuests: 2, nights: 3, totalTax: 12, status: "Incassata", collectedAt: addDays(today, -1) },
       { bookingId: bk2.id, municipality: "Forlì", ratePerPerson: 2.0, totalGuests: 1, nights: 2, totalTax: 4, status: "Da riscuotere" },
       { bookingId: bk3.id, municipality: "Bertinoro", ratePerPerson: 1.5, totalGuests: 4, nights: 3, totalTax: 18, status: "Da riscuotere" },
       { bookingId: bk4.id, municipality: "Forlì", ratePerPerson: 2.0, totalGuests: 2, nights: 3, totalTax: 12, status: "Da riscuotere" },
@@ -513,8 +588,9 @@ async function seed() {
   console.log(`   - 1 owner user (demo@ospitefacile.it)`);
   console.log(`   - 2 cleaner users`);
   console.log(`   - 3 properties`);
-  console.log(`   - 5 bookings`);
+  console.log(`   - 7 bookings (2 past, 2 active, 3 upcoming)`);
   console.log(`   - Tax rules, events, templates, and more`);
+  console.log(`   - All dates relative to today: ${toDateStr(today)}`);
 }
 
 seed()

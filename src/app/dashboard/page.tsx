@@ -1,21 +1,34 @@
 import Link from "next/link";
 import { StatCard } from "@/components/dashboard";
-import {
-  formatCurrency,
-  formatDate,
-  getCalendarOverview,
-  getDashboardStats,
-  getPropertyName,
-  getUpcomingCheckIns,
-  getUpcomingCheckOuts,
-} from "@/lib/data";
+import { requireAuth } from "@/lib/auth";
+import { getDashboardPageData } from "@/lib/live-data";
+import type { TodayAgendaItem } from "@/lib/live-data";
 
-export default function DashboardPage() {
-  const stats = getDashboardStats();
-  const upcomingCheckIns = getUpcomingCheckIns();
-  const upcomingCheckOuts = getUpcomingCheckOuts();
-  const calendarOverview = getCalendarOverview();
-  const needsSetupGuidance = stats.activeProperties === 0 || (!upcomingCheckIns.length && !upcomingCheckOuts.length);
+function formatCurrency(value: number) {
+  return new Intl.NumberFormat("it-IT", {
+    style: "currency",
+    currency: "EUR",
+    maximumFractionDigits: 0,
+  }).format(value);
+}
+
+function formatDate(value: string) {
+  return new Intl.DateTimeFormat("it-IT", {
+    day: "2-digit",
+    month: "short",
+  }).format(new Date(value));
+}
+
+const agendaTypeConfig: Record<TodayAgendaItem["type"], { label: string; bg: string; badge: string }> = {
+  check_in: { label: "Check-in", bg: "bg-indigo-50/70", badge: "bg-indigo-100 text-indigo-700" },
+  check_out: { label: "Check-out", bg: "bg-purple-50/70", badge: "bg-purple-100 text-purple-700" },
+  cleaning: { label: "Pulizia", bg: "bg-amber-50/70", badge: "bg-amber-100 text-amber-700" },
+};
+
+export default async function DashboardPage() {
+  const session = await requireAuth();
+  const { stats, upcomingCheckIns, upcomingCheckOuts, calendarOverview, todayAgenda, needsSetupGuidance } =
+    await getDashboardPageData(session.userId);
 
   return (
     <div className="space-y-8">
@@ -60,32 +73,82 @@ export default function DashboardPage() {
         </div>
 
         <aside className="rounded-3xl border border-emerald-100 bg-white p-6 shadow-sm">
-          <p className="text-sm font-semibold uppercase tracking-[0.2em] text-emerald-700">Prossime azioni</p>
-          <h2 className="mt-3 text-lg font-semibold text-slate-900">
-            {needsSetupGuidance ? "Configura il tuo spazio operativo" : "Non perdere i prossimi passaggi"}
-          </h2>
-          <div className="mt-4 space-y-3 text-sm text-slate-600">
-            <div className="rounded-2xl bg-emerald-50/70 p-4">
-              <p className="font-medium text-slate-900">1. Completa onboarding</p>
-              <p className="mt-1">Imposta proprietà, fiscalità e checklist normativa iniziale.</p>
-            </div>
-            <div className="rounded-2xl bg-slate-50 p-4">
-              <p className="font-medium text-slate-900">2. Collega i canali</p>
-              <p className="mt-1">Sincronizza iCal e attiva booking site e notifiche operative.</p>
-            </div>
-            <div className="rounded-2xl bg-slate-50 p-4">
-              <p className="font-medium text-slate-900">3. Verifica arrivi e pulizie</p>
-              <p className="mt-1">Controlla check-in imminenti e task del team prima del primo soggiorno.</p>
-            </div>
-          </div>
-          <div className="mt-4 flex gap-3">
-            <Link href="/onboarding" className="rounded-2xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-emerald-700">
-              Apri onboarding
-            </Link>
-            <Link href="/dashboard/calendar-center" className="rounded-2xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50">
-              Vedi calendario
-            </Link>
-          </div>
+          {needsSetupGuidance ? (
+            <>
+              <p className="text-sm font-semibold uppercase tracking-[0.2em] text-emerald-700">Configurazione</p>
+              <h2 className="mt-3 text-lg font-semibold text-slate-900">Configura il tuo spazio operativo</h2>
+              <div className="mt-4 space-y-3 text-sm text-slate-600">
+                <div className="rounded-2xl bg-emerald-50/70 p-4">
+                  <p className="font-medium text-slate-900">1. Completa onboarding</p>
+                  <p className="mt-1">Imposta proprietà, fiscalità e checklist normativa iniziale.</p>
+                </div>
+                <div className="rounded-2xl bg-slate-50 p-4">
+                  <p className="font-medium text-slate-900">2. Collega i canali</p>
+                  <p className="mt-1">Sincronizza iCal e attiva booking site e notifiche operative.</p>
+                </div>
+                <div className="rounded-2xl bg-slate-50 p-4">
+                  <p className="font-medium text-slate-900">3. Verifica arrivi e pulizie</p>
+                  <p className="mt-1">Controlla check-in imminenti e task del team prima del primo soggiorno.</p>
+                </div>
+              </div>
+              <div className="mt-4 flex gap-3">
+                <Link href="/onboarding" className="rounded-2xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-emerald-700">
+                  Apri onboarding
+                </Link>
+                <Link href="/dashboard/calendar-center" className="rounded-2xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50">
+                  Vedi calendario
+                </Link>
+              </div>
+            </>
+          ) : (
+            <>
+              <p className="text-sm font-semibold uppercase tracking-[0.2em] text-emerald-700">Agenda di oggi</p>
+              <h2 className="mt-3 text-lg font-semibold text-slate-900">
+                {todayAgenda.length > 0
+                  ? `${todayAgenda.length} attività in programma`
+                  : "Nessuna attività per oggi"}
+              </h2>
+              <div className="mt-4 space-y-2 text-sm text-slate-600">
+                {todayAgenda.length > 0 ? (
+                  todayAgenda.slice(0, 5).map((item) => {
+                    const config = agendaTypeConfig[item.type];
+                    return (
+                      <Link
+                        key={item.id}
+                        href={item.href}
+                        className={`flex items-center gap-3 rounded-2xl ${config.bg} p-3 transition hover:ring-1 hover:ring-indigo-200`}
+                      >
+                        <span className={`shrink-0 rounded-xl px-2 py-1 text-[11px] font-semibold ${config.badge}`}>
+                          {item.time}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="font-medium text-slate-900 truncate">{item.title}</p>
+                          <p className="text-xs text-slate-500 truncate">{item.subtitle}</p>
+                        </div>
+                        <span className={`shrink-0 rounded-lg px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${config.badge}`}>
+                          {config.label}
+                        </span>
+                      </Link>
+                    );
+                  })
+                ) : (
+                  <div className="rounded-2xl border border-dashed border-emerald-200 px-4 py-6 text-center text-sm text-slate-500">
+                    Nessuna attività per oggi. Buon riposo!
+                  </div>
+                )}
+                {todayAgenda.length > 5 && (
+                  <p className="pt-1 text-center text-xs text-slate-400">
+                    +{todayAgenda.length - 5} altre attività · <Link href="/dashboard/calendar-center" className="text-indigo-600 hover:underline">Vedi tutto</Link>
+                  </p>
+                )}
+              </div>
+              <div className="mt-4">
+                <Link href="/dashboard/calendar-center" className="rounded-2xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50">
+                  Vedi calendario
+                </Link>
+              </div>
+            </>
+          )}
         </aside>
       </section>
 
@@ -103,7 +166,7 @@ export default function DashboardPage() {
               >
                 <div>
                   <p className="font-medium text-slate-900">{booking.guestName}</p>
-                  <p className="text-sm text-slate-500">{getPropertyName(booking.propertyId)}</p>
+                  <p className="text-sm text-slate-500">{booking.propertyName}</p>
                 </div>
                 <div className="text-right text-sm text-slate-600">
                   <p>{formatDate(booking.startDate)}</p>
@@ -131,7 +194,7 @@ export default function DashboardPage() {
               >
                 <div>
                   <p className="font-medium text-slate-900">{booking.guestName}</p>
-                  <p className="text-sm text-slate-500">{getPropertyName(booking.propertyId)}</p>
+                  <p className="text-sm text-slate-500">{booking.propertyName}</p>
                 </div>
                 <div className="text-right text-sm text-slate-600">
                   <p>{formatDate(booking.endDate)}</p>

@@ -74,6 +74,37 @@
     "adminHealth": "Systemstatus",
     "analytics": "Umsatzanalyse"
   },
+  "navSection": {
+    "core": "Hauptmenü",
+    "operations": "Betrieb",
+    "finance": "Finanzen & Einnahmen",
+    "compliance": "Vorschriften",
+    "distribution": "Vertrieb",
+    "intelligence": "Intelligenz",
+    "system": "System"
+  },
+  "agenda": {
+    "todayTitle": "Heutige Agenda",
+    "noItems": "Keine Aktivitäten für heute. Gute Erholung!",
+    "checkIn": "Check-in",
+    "checkOut": "Check-out",
+    "cleaning": "Reinigung",
+    "guests": "Gäste",
+    "at": "um",
+    "setupTitle": "Arbeitsbereich einrichten",
+    "setupStep1Title": "Onboarding abschließen",
+    "setupStep1Desc": "Unterkünfte, Steuerdaten und erste Compliance-Checkliste einrichten.",
+    "setupStep2Title": "Kanäle verbinden",
+    "setupStep2Desc": "iCal synchronisieren und Buchungsseiten sowie Benachrichtigungen aktivieren.",
+    "setupStep3Title": "Ankünfte und Reinigungen prüfen",
+    "setupStep3Desc": "Anstehende Check-ins und Teamaufgaben vor dem ersten Aufenthalt prüfen.",
+    "openOnboarding": "Onboarding öffnen",
+    "viewCalendar": "Kalender anzeigen"
+  },
+  "sampleData": {
+    "bannerTitle": "Beispieldaten",
+    "bannerDescription": "Diese Seite zeigt Demodaten. Echte Inhalte erscheinen nach der Konfiguration Ihrer Unterkünfte und Buchungen."
+  },
   "dashboard": {
     "title": "Betriebsdashboard für Property Manager",
     "subtitle": "Alles unter Kontrolle, von Buchungen bis Vorschriften.",
@@ -172,5 +203,13 @@
     "contactHost": "Gastgeber kontaktieren",
     "receipt": "Quittung",
     "thankYou": "Vielen Dank für Ihren Aufenthalt!"
+  },
+  "dashboardShell": {
+    "openCommandPalette": "Befehlspalette öffnen",
+    "searchDashboard": "Dashboard-Bereich suchen",
+    "moreSections": "Weitere Bereiche",
+    "active": "Aktiv",
+    "moreButton": "Mehr",
+    "noCommandResults": "Keine Ergebnisse: Versuchen Sie den Abschnittsnamen oder einen Teil der URL."
   }
 }

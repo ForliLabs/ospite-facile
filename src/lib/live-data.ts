@@ -3,6 +3,7 @@
 
 import type { Prisma } from "@/generated/prisma";
 import { prisma } from "@/lib/prisma";
+import { logger } from "@/lib/observability";
 
 // --- Revenue Intelligence Hydration ---
 
@@ -41,7 +42,8 @@ export async function getRevenueMetrics(userId: string, period?: string) {
     );
 
     return { properties, snapshots, totals };
-  } catch {
+  } catch (error) {
+    logger.error("getRevenueMetrics failed", { error: error instanceof Error ? error.message : String(error) });
     return { properties: [], snapshots: [], totals: emptyRevenueTotals() };
   }
 }
@@ -83,7 +85,8 @@ export async function getCalendarData(userId: string) {
     });
 
     return { properties, calendarBlocks };
-  } catch {
+  } catch (error) {
+    logger.error("getCalendarData failed", { error: error instanceof Error ? error.message : String(error) });
     return { properties: [], calendarBlocks: [] };
   }
 }
@@ -101,7 +104,8 @@ export async function getOwnerReportsData(userId: string) {
     });
 
     return { ownerProfiles };
-  } catch {
+  } catch (error) {
+    logger.error("getOwnerReportsData failed", { error: error instanceof Error ? error.message : String(error) });
     return { ownerProfiles: [] };
   }
 }
@@ -245,7 +249,8 @@ export async function getDashboardOverview(userId: string): Promise<DashboardOve
       properties: properties.map(mapOverviewProperty),
       unreadNotificationsList: unreadNotifications.map(mapNotification),
     };
-  } catch {
+  } catch (error) {
+    logger.error("getDashboardOverview failed", { error: error instanceof Error ? error.message : String(error) });
     return emptyDashboardOverview();
   }
 }
@@ -276,7 +281,8 @@ export async function getGuestsData(userId: string) {
     });
 
     return { bookings, guests };
-  } catch {
+  } catch (error) {
+    logger.error("getGuestsData failed", { error: error instanceof Error ? error.message : String(error) });
     return { bookings: [], guests: [] };
   }
 }
@@ -306,7 +312,8 @@ export async function getMaintenanceData(userId: string) {
     });
 
     return { properties, tickets, vendors, preventive };
-  } catch {
+  } catch (error) {
+    logger.error("getMaintenanceData failed", { error: error instanceof Error ? error.message : String(error) });
     return { properties: [], tickets: [], vendors: [], preventive: [] };
   }
 }
@@ -327,7 +334,8 @@ export async function getInventoryData(userId: string) {
     });
 
     return { properties, items };
-  } catch {
+  } catch (error) {
+    logger.error("getInventoryData failed", { error: error instanceof Error ? error.message : String(error) });
     return { properties: [], items: [] };
   }
 }
@@ -361,7 +369,8 @@ export async function getReviewsData(userId: string) {
     };
 
     return { reviews, templates, avgRating, sentimentCounts, properties };
-  } catch {
+  } catch (error) {
+    logger.error("getReviewsData failed", { error: error instanceof Error ? error.message : String(error) });
     return { reviews: [], templates: [], avgRating: 0, sentimentCounts: { positive: 0, neutral: 0, negative: 0 }, properties: [] };
   }
 }
@@ -397,7 +406,8 @@ export async function getIstatData(userId: string) {
     });
 
     return { reports, benchmarks, deadlines, properties };
-  } catch {
+  } catch (error) {
+    logger.error("getIstatData failed", { error: error instanceof Error ? error.message : String(error) });
     return { reports: [], benchmarks: [], deadlines: [], properties: [] };
   }
 }
@@ -832,7 +842,8 @@ export async function getPropertiesWithStats(userId: string): Promise<PropertyWi
         channels: parsedChannels,
       };
     });
-  } catch {
+  } catch (error) {
+    logger.error("getPropertiesWithStats failed", { error: error instanceof Error ? error.message : String(error) });
     return [];
   }
 }
@@ -924,7 +935,8 @@ export async function getBookingsForProperty(
         totalPages: total === 0 ? 0 : Math.ceil(total / pageSize),
       },
     };
-  } catch {
+  } catch (error) {
+    logger.error("getBookingsForProperty failed", { error: error instanceof Error ? error.message : String(error) });
     return emptyPaginatedBookings(page, pageSize);
   }
 }
@@ -1028,7 +1040,8 @@ export async function getGuestList(userId: string, search?: string): Promise<Gue
           .includes(normalizedSearch);
       })
       .sort((left, right) => left.fullName.localeCompare(right.fullName, "it"));
-  } catch {
+  } catch (error) {
+    logger.error("getGuestList failed", { error: error instanceof Error ? error.message : String(error) });
     return [];
   }
 }
@@ -1059,7 +1072,8 @@ export async function getCleaningSchedule(userId: string): Promise<CleaningSched
     });
 
     return schedule.map(mapCleaningTask);
-  } catch {
+  } catch (error) {
+    logger.error("getCleaningSchedule failed", { error: error instanceof Error ? error.message : String(error) });
     return [];
   }
 }
@@ -1123,7 +1137,8 @@ export async function getComplianceStatus(userId: string): Promise<PropertyCompl
         })),
       };
     });
-  } catch {
+  } catch (error) {
+    logger.error("getComplianceStatus failed", { error: error instanceof Error ? error.message : String(error) });
     return [];
   }
 }
@@ -1222,7 +1237,8 @@ export async function getRevenueAnalytics(userId: string, period?: string): Prom
       revenueByChannel,
       revenueByMonth,
     };
-  } catch {
+  } catch (error) {
+    logger.error("getRevenueAnalytics failed", { error: error instanceof Error ? error.message : String(error) });
     return emptyRevenueAnalytics(range.label);
   }
 }
@@ -1337,7 +1353,8 @@ export async function getCalendarEvents(
     return [...bookingEvents, ...blockEvents, ...cleaningEvents, ...maintenanceEvents].sort((left, right) =>
       left.startDate.localeCompare(right.startDate)
     );
-  } catch {
+  } catch (error) {
+    logger.error("getCalendarEvents failed", { error: error instanceof Error ? error.message : String(error) });
     return [];
   }
 }
@@ -1382,7 +1399,8 @@ export async function getCommunicationHistory(userId: string, limit = 20): Promi
       note: communication.note,
       timestamp: communication.sentAt?.toISOString() ?? communication.timestamp ?? communication.createdAt.toISOString(),
     }));
-  } catch {
+  } catch (error) {
+    logger.error("getCommunicationHistory failed", { error: error instanceof Error ? error.message : String(error) });
     return [];
   }
 }
@@ -1408,7 +1426,8 @@ export async function getMaintenanceTickets(userId: string): Promise<Maintenance
     });
 
     return tickets.map((ticket) => mapMaintenanceTicket(ticket, propertyMap));
-  } catch {
+  } catch (error) {
+    logger.error("getMaintenanceTickets failed", { error: error instanceof Error ? error.message : String(error) });
     return [];
   }
 }
@@ -1459,7 +1478,8 @@ export async function getReviewsSummary(userId: string): Promise<ReviewsSummaryD
         requestedAt: toIsoString(review.requestedAt),
       })),
     };
-  } catch {
+  } catch (error) {
+    logger.error("getReviewsSummary failed", { error: error instanceof Error ? error.message : String(error) });
     return emptyReviewsSummary();
   }
 }
@@ -1514,7 +1534,8 @@ export async function getInventoryStatus(userId: string): Promise<InventoryStatu
         })),
       })),
     };
-  } catch {
+  } catch (error) {
+    logger.error("getInventoryStatus failed", { error: error instanceof Error ? error.message : String(error) });
     return emptyInventoryStatus();
   }
 }
@@ -1628,7 +1649,8 @@ export async function getTaxSummary(userId: string, period?: string): Promise<Ta
         submittedAt: toIsoString(report.submittedAt),
       })),
     };
-  } catch {
+  } catch (error) {
+    logger.error("getTaxSummary failed", { error: error instanceof Error ? error.message : String(error) });
     return emptyTaxSummary(range.label);
   }
 }
@@ -1696,7 +1718,8 @@ export async function getIstatReports(userId: string): Promise<IstatReportsData>
         };
       }),
     };
-  } catch {
+  } catch (error) {
+    logger.error("getIstatReports failed", { error: error instanceof Error ? error.message : String(error) });
     return emptyIstatReports();
   }
 }
@@ -2069,8 +2092,8 @@ function accumulateMetric(map: Map<string, { revenue: number; bookings: number }
 function getDateRange(period?: string) {
   if (period && /^\d{4}-\d{2}$/.test(period)) {
     const [year, month] = period.split("-").map(Number);
-    const start = new Date(year, month - 1, 1);
-    const end = new Date(year, month, 0);
+    const start = new Date(Date.UTC(year, month - 1, 1));
+    const end = new Date(Date.UTC(year, month, 0));
     return {
       label: period,
       startDate: formatDateOnly(start),
@@ -2081,8 +2104,8 @@ function getDateRange(period?: string) {
 
   if (period && /^\d{4}$/.test(period)) {
     const year = Number(period);
-    const start = new Date(year, 0, 1);
-    const end = new Date(year, 11, 31);
+    const start = new Date(Date.UTC(year, 0, 1));
+    const end = new Date(Date.UTC(year, 11, 31));
     return {
       label: period,
       startDate: formatDateOnly(start),
@@ -2091,35 +2114,38 @@ function getDateRange(period?: string) {
     };
   }
 
-  const end = new Date();
-  const start = new Date(end.getFullYear(), end.getMonth() - 5, 1);
+  const now = new Date();
+  const endYear = now.getUTCFullYear();
+  const endMonth = now.getUTCMonth();
+  const end = new Date(Date.UTC(endYear, endMonth + 1, 0));
+  const start = new Date(Date.UTC(endYear, endMonth - 5, 1));
   return {
-    label: `${formatMonth(start)}-${formatMonth(end)}`,
+    label: `${formatMonth(start)}-${formatMonth(new Date(Date.UTC(endYear, endMonth, 1)))}`,
     startDate: formatDateOnly(start),
-    endDate: formatDateOnly(new Date(end.getFullYear(), end.getMonth() + 1, 0)),
-    months: buildMonthRange(start, end),
+    endDate: formatDateOnly(end),
+    months: buildMonthRange(start, new Date(Date.UTC(endYear, endMonth, 1))),
   };
 }
 
 function buildMonthRange(start: Date, end: Date): string[] {
   const months: string[] = [];
-  const cursor = new Date(start.getFullYear(), start.getMonth(), 1);
-  const last = new Date(end.getFullYear(), end.getMonth(), 1);
+  const cursor = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), 1));
+  const last = new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), 1));
 
   while (cursor <= last) {
     months.push(formatMonth(cursor));
-    cursor.setMonth(cursor.getMonth() + 1);
+    cursor.setUTCMonth(cursor.getUTCMonth() + 1);
   }
 
   return months;
 }
 
 function formatMonth(date: Date): string {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
 }
 
 function formatDateOnly(date: Date): string {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}-${String(date.getUTCDate()).padStart(2, "0")}`;
 }
 
 function toIsoString(value: Date | null | undefined): string | null {
@@ -2136,13 +2162,13 @@ function getCurrentPeriod(): string {
 
 function endOfMonth(period: string): string {
   const [year, month] = period.split("-").map(Number);
-  return formatDateOnly(new Date(year, month, 0));
+  return formatDateOnly(new Date(Date.UTC(year, month, 0)));
 }
 
 function addDays(dateString: string, days: number): string {
   const [year, month, day] = dateString.split("-").map(Number);
-  const date = new Date(year, month - 1, day);
-  date.setDate(date.getDate() + days);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  date.setUTCDate(date.getUTCDate() + days);
   return formatDateOnly(date);
 }
 
@@ -2152,4 +2178,317 @@ function roundToTwo(value: number): number {
 
 function clampNumber(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
+}
+
+// --- Dashboard Page Data ---
+
+export interface TodayAgendaItem {
+  id: string;
+  type: "check_in" | "check_out" | "cleaning";
+  time: string;
+  title: string;
+  subtitle: string;
+  href: string;
+}
+
+export interface DashboardPageData {
+  stats: {
+    activeProperties: number;
+    checkInsToday: number;
+    occupancyAverage: number;
+    revenueMonth: number;
+  };
+  upcomingCheckIns: DashboardBooking[];
+  upcomingCheckOuts: DashboardBooking[];
+  calendarOverview: CalendarPropertyRow[];
+  todayAgenda: TodayAgendaItem[];
+  needsSetupGuidance: boolean;
+}
+
+export interface CalendarPropertyRow {
+  propertyId: string;
+  propertyName: string;
+  days: CalendarDay[];
+}
+
+export interface CalendarDay {
+  label: string;
+  dateStr: string;
+  occupied: boolean;
+  guestName: string | null;
+}
+
+export async function getDashboardPageData(userId: string): Promise<DashboardPageData> {
+  if (!userId) return emptyDashboardPageData();
+
+  try {
+    const { properties, propertyIds } = await getUserProperties(userId);
+    if (propertyIds.length === 0) return emptyDashboardPageData();
+
+    const today = getToday();
+    const nextWeek = addDays(today, 7);
+    const calendarEnd = addDays(today, 10);
+    const currentPeriod = getCurrentPeriod();
+
+    const [checkInsToday, revenueSnapshot, monthBookings, upcomingCheckInBookings, upcomingCheckOutBookings, calendarBookings, todayCheckIns, todayCheckOuts, todayCleanings] =
+      await Promise.all([
+        prisma.booking.count({
+          where: { propertyId: { in: propertyIds }, startDate: today },
+        }),
+        prisma.revenueSnapshot.aggregate({
+          where: { propertyId: { in: propertyIds }, period: currentPeriod },
+          _sum: { totalRevenue: true },
+        }),
+        prisma.booking.aggregate({
+          where: {
+            propertyId: { in: propertyIds },
+            startDate: { gte: `${currentPeriod}-01`, lte: endOfMonth(currentPeriod) },
+          },
+          _sum: { totalAmount: true },
+        }),
+        prisma.booking.findMany({
+          where: { propertyId: { in: propertyIds }, startDate: { gte: today, lte: nextWeek } },
+          include: {
+            property: { select: { name: true } },
+            alloggiatiFiling: { select: { status: true } },
+            tassaRecord: { select: { status: true, totalTax: true } },
+            guestDocuments: { select: { id: true, status: true } },
+          },
+          orderBy: { startDate: "asc" },
+          take: 5,
+        }),
+        prisma.booking.findMany({
+          where: { propertyId: { in: propertyIds }, endDate: { gte: today, lte: nextWeek } },
+          include: {
+            property: { select: { name: true } },
+            alloggiatiFiling: { select: { status: true } },
+            tassaRecord: { select: { status: true, totalTax: true } },
+            guestDocuments: { select: { id: true, status: true } },
+          },
+          orderBy: { endDate: "asc" },
+          take: 5,
+        }),
+        prisma.booking.findMany({
+          where: {
+            propertyId: { in: propertyIds },
+            startDate: { lte: calendarEnd },
+            endDate: { gt: today },
+          },
+          select: { propertyId: true, startDate: true, endDate: true, guestName: true },
+        }),
+        // Today's check-ins for agenda
+        prisma.booking.findMany({
+          where: { propertyId: { in: propertyIds }, startDate: today },
+          select: { id: true, guestName: true, guests: true, checkInTime: true, property: { select: { name: true } } },
+          orderBy: { checkInTime: "asc" },
+        }),
+        // Today's check-outs for agenda
+        prisma.booking.findMany({
+          where: { propertyId: { in: propertyIds }, endDate: today },
+          select: { id: true, guestName: true, checkoutTime: true, property: { select: { name: true } } },
+          orderBy: { checkoutTime: "asc" },
+        }),
+        // Today's cleanings for agenda
+        prisma.cleaningTask.findMany({
+          where: {
+            propertyId: { in: propertyIds },
+            scheduledAt: { gte: new Date(`${today}T00:00:00`), lt: new Date(`${addDays(today, 1)}T00:00:00`) },
+          },
+          select: { id: true, status: true, scheduledAt: true, property: { select: { name: true } } },
+          orderBy: { scheduledAt: "asc" },
+        }),
+      ]);
+
+    const revenueMonth =
+      revenueSnapshot._sum.totalRevenue ??
+      monthBookings._sum.totalAmount ??
+      properties.reduce((t, p) => t + p.monthlyRevenue, 0);
+
+    const occupancyAverage = properties.length > 0
+      ? Math.round(properties.reduce((t, p) => t + p.occupancyRate, 0) / properties.length)
+      : 0;
+
+    // Build today's agenda from live data
+    const todayAgenda: TodayAgendaItem[] = [
+      ...todayCheckIns.map((b) => ({
+        id: `ci-${b.id}`,
+        type: "check_in" as const,
+        time: b.checkInTime,
+        title: b.guestName,
+        subtitle: `${b.property.name} · ${b.guests} ospiti`,
+        href: `/dashboard/guests`,
+      })),
+      ...todayCheckOuts.map((b) => ({
+        id: `co-${b.id}`,
+        type: "check_out" as const,
+        time: b.checkoutTime,
+        title: b.guestName,
+        subtitle: b.property.name,
+        href: `/dashboard/guests`,
+      })),
+      ...todayCleanings.map((c) => ({
+        id: `cl-${c.id}`,
+        type: "cleaning" as const,
+        time: c.scheduledAt ? new Date(c.scheduledAt).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" }) : "--:--",
+        title: c.property.name,
+        subtitle: c.status === "completed" ? "Completata" : "Programmata",
+        href: `/dashboard/cleaning`,
+      })),
+    ].sort((a, b) => a.time.localeCompare(b.time));
+
+    const hasAnyBookings = upcomingCheckInBookings.length > 0 || upcomingCheckOutBookings.length > 0 || calendarBookings.length > 0 || checkInsToday > 0;
+    const needsSetupGuidance = properties.length === 0 || !hasAnyBookings;
+
+    // Build 10-day calendar grid per property
+    const dayLabels: { label: string; dateStr: string }[] = [];
+    const calendarMonthNames = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"];
+    for (let i = 0; i < 10; i++) {
+      const dateStr = addDays(today, i);
+      const [, m, d] = dateStr.split("-").map(Number);
+      dayLabels.push({ label: `${d} ${calendarMonthNames[m - 1]}`, dateStr });
+    }
+
+    // Pre-index calendar bookings by propertyId to avoid repeated full-array scans
+    const calendarBookingsByProperty = new Map<string, typeof calendarBookings>();
+    for (const booking of calendarBookings) {
+      const list = calendarBookingsByProperty.get(booking.propertyId);
+      if (list) {
+        list.push(booking);
+      } else {
+        calendarBookingsByProperty.set(booking.propertyId, [booking]);
+      }
+    }
+
+    const calendarOverview: CalendarPropertyRow[] = properties.map((property) => {
+      const propertyBookings = calendarBookingsByProperty.get(property.id) ?? [];
+      return {
+        propertyId: property.id,
+        propertyName: property.name,
+        days: dayLabels.map(({ label, dateStr }) => {
+          const active = propertyBookings.find(
+            (b) => b.startDate <= dateStr && b.endDate > dateStr
+          );
+          return { label, dateStr, occupied: Boolean(active), guestName: active?.guestName ?? null };
+        }),
+      };
+    });
+
+    return {
+      stats: {
+        activeProperties: properties.length,
+        checkInsToday,
+        occupancyAverage,
+        revenueMonth,
+      },
+      upcomingCheckIns: upcomingCheckInBookings.map(mapBooking),
+      upcomingCheckOuts: upcomingCheckOutBookings.map(mapBooking),
+      calendarOverview,
+      todayAgenda,
+      needsSetupGuidance,
+    };
+  } catch (error) {
+    logger.error("getDashboardPageData failed", { error: error instanceof Error ? error.message : String(error) });
+    return emptyDashboardPageData();
+  }
+}
+
+function emptyDashboardPageData(): DashboardPageData {
+  return {
+    stats: { activeProperties: 0, checkInsToday: 0, occupancyAverage: 0, revenueMonth: 0 },
+    upcomingCheckIns: [],
+    upcomingCheckOuts: [],
+    calendarOverview: [],
+    todayAgenda: [],
+    needsSetupGuidance: true,
+  };
+}
+
+// --- Guests Page Data ---
+
+export interface GuestsPageBooking {
+  id: string;
+  guestName: string;
+  propertyName: string;
+  startDate: string;
+  endDate: string;
+  channel: string;
+  checkInTime: string;
+  checkInStatus: string;
+  documents: string;
+  alloggiatiStatus: string;
+  communicationLog: { timestamp: string; note: string }[];
+}
+
+export interface GuestsPageData {
+  currentGuests: GuestsPageBooking[];
+  upcomingGuests: GuestsPageBooking[];
+}
+
+export async function getGuestsPageData(userId: string): Promise<GuestsPageData> {
+  if (!userId) return { currentGuests: [], upcomingGuests: [] };
+
+  try {
+    const { propertyIds } = await getUserProperties(userId);
+    if (propertyIds.length === 0) return { currentGuests: [], upcomingGuests: [] };
+
+    const today = getToday();
+
+    const [currentBookings, upcomingBookings] = await Promise.all([
+      prisma.booking.findMany({
+        where: {
+          propertyId: { in: propertyIds },
+          startDate: { lte: today },
+          endDate: { gte: today },
+        },
+        include: {
+          property: { select: { name: true } },
+          alloggiatiFiling: { select: { status: true } },
+          communicationLogs: {
+            orderBy: { createdAt: "asc" },
+            select: { timestamp: true, note: true },
+          },
+        },
+        orderBy: { startDate: "asc" },
+      }),
+      prisma.booking.findMany({
+        where: {
+          propertyId: { in: propertyIds },
+          startDate: { gt: today },
+        },
+        include: {
+          property: { select: { name: true } },
+          alloggiatiFiling: { select: { status: true } },
+          communicationLogs: {
+            orderBy: { createdAt: "desc" },
+            take: 1,
+            select: { timestamp: true, note: true },
+          },
+        },
+        orderBy: { startDate: "asc" },
+        take: 20,
+      }),
+    ]);
+
+    const mapGuestBooking = (b: typeof currentBookings[number]): GuestsPageBooking => ({
+      id: b.id,
+      guestName: b.guestName,
+      propertyName: b.property.name,
+      startDate: b.startDate,
+      endDate: b.endDate,
+      channel: b.channel,
+      checkInTime: b.checkInTime,
+      checkInStatus: b.checkInStatus,
+      documents: b.documents,
+      alloggiatiStatus: b.alloggiatiFiling?.status ?? "Da inviare",
+      communicationLog: b.communicationLogs.map((l) => ({ timestamp: l.timestamp, note: l.note })),
+    });
+
+    return {
+      currentGuests: currentBookings.map(mapGuestBooking),
+      upcomingGuests: upcomingBookings.map(mapGuestBooking),
+    };
+  } catch (error) {
+    logger.error("getGuestsPageData failed", { error: error instanceof Error ? error.message : String(error) });
+    return { currentGuests: [], upcomingGuests: [] };
+  }
 }

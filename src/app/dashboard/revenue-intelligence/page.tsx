@@ -1,5 +1,6 @@
 import { generateSampleTrends, computeChannelPerformance, runWhatIfScenario } from "@/lib/revenue-intelligence";
 import { bookings, formatCurrency } from "@/lib/data";
+import { SampleDataBanner } from "@/components/sample-data-banner";
 
 // Build sample data from existing bookings
 const bookingData = bookings.map((b) => ({
@@ -17,6 +18,7 @@ const whatIf = runWhatIfScenario(totalRevenue, 10, "Aumento tariffe weekend +10%
 export default function RevenueIntelligencePage() {
   return (
     <div className="space-y-8">
+      <SampleDataBanner />
       <div>
         <h1 className="text-3xl font-bold text-slate-900">Revenue Intelligence</h1>
         <p className="mt-2 text-sm text-slate-500">

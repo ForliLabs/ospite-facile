@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Menu, Search, X } from "lucide-react";
+import { ChevronUp, Menu, Search, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { LocaleSwitcher } from "@/components/locale-switcher";
 import { useTranslation } from "@/lib/i18n/client";
@@ -15,23 +15,34 @@ interface SidebarItem {
   labelKey?: string;
 }
 
+export interface NavigationSection {
+  titleKey: string;
+  items: SidebarItem[];
+}
+
 interface DashboardLayoutProps {
   brand: string;
-  items: SidebarItem[];
+  sections: NavigationSection[];
   children: ReactNode;
 }
 
-export function DashboardShell({ brand, items, children }: DashboardLayoutProps) {
+export function DashboardShell({ brand, sections, children }: DashboardLayoutProps) {
   const pathname = usePathname();
   const router = useRouter();
   const { t } = useTranslation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [commandQuery, setCommandQuery] = useState("");
   const [selectedCommandIndex, setSelectedCommandIndex] = useState(0);
   const commandInputRef = useRef<HTMLInputElement>(null);
 
-  const primaryMobileItems = useMemo(() => items.slice(0, 5), [items]);
+  const items = useMemo(() => sections.flatMap((s) => s.items), [sections]);
+
+  // First section items for primary bottom nav; remaining sections for "More" sheet
+  const primaryMobileItems = useMemo(() => sections[0]?.items.slice(0, 4) ?? [], [sections]);
+  const secondarySections = useMemo(() => sections.slice(1), [sections]);
+
   const commandItems = useMemo(
     () =>
       items.map((item) => {
@@ -73,11 +84,12 @@ export function DashboardShell({ brand, items, children }: DashboardLayoutProps)
   }, [closeCommandPalette, router]);
 
   useEffect(() => {
-    if (!mobileMenuOpen) return undefined;
+    if (!mobileMenuOpen && !mobileMoreOpen) return undefined;
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setMobileMenuOpen(false);
+        setMobileMoreOpen(false);
       }
     };
 
@@ -87,7 +99,7 @@ export function DashboardShell({ brand, items, children }: DashboardLayoutProps)
       document.body.style.overflow = "";
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [mobileMenuOpen]);
+  }, [mobileMenuOpen, mobileMoreOpen]);
 
   useEffect(() => {
     if (!paletteOpen) {
@@ -172,8 +184,17 @@ export function DashboardShell({ brand, items, children }: DashboardLayoutProps)
               <span className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-400">⌘K</span>
             </button>
           </div>
-          <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4" aria-label="Navigazione dashboard">
-            {items.map((item) => renderNavItem(item, pathname, t, true))}
+          <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4" aria-label="Navigazione dashboard">
+            {sections.map((section) => (
+              <div key={section.titleKey}>
+                <p className="mb-1 px-3 text-[11px] font-semibold uppercase tracking-[0.15em] text-slate-400">
+                  {t(section.titleKey)}
+                </p>
+                <div className="space-y-1">
+                  {section.items.map((item) => renderNavItem(item, pathname, t, true))}
+                </div>
+              </div>
+            ))}
           </nav>
         </div>
       </aside>
@@ -216,11 +237,20 @@ export function DashboardShell({ brand, items, children }: DashboardLayoutProps)
                 aria-expanded={paletteOpen}
               >
                 <Search className="h-4 w-4" />
-                Apri command palette
+                {t("dashboardShell.openCommandPalette")}
               </button>
             </div>
-            <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4" aria-label="Menu mobile dashboard">
-              {items.map((item) => renderNavItem(item, pathname, t, false, () => setMobileMenuOpen(false)))}
+            <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4" aria-label="Menu mobile dashboard">
+              {sections.map((section) => (
+                <div key={section.titleKey}>
+                  <p className="mb-1 px-3 text-[11px] font-semibold uppercase tracking-[0.15em] text-slate-400">
+                    {t(section.titleKey)}
+                  </p>
+                  <div className="space-y-1">
+                    {section.items.map((item) => renderNavItem(item, pathname, t, false, () => setMobileMenuOpen(false)))}
+                  </div>
+                </div>
+              ))}
             </nav>
           </aside>
         </>
@@ -248,7 +278,7 @@ export function DashboardShell({ brand, items, children }: DashboardLayoutProps)
                     setSelectedCommandIndex(0);
                   }}
                   placeholder="Vai a proprietà, compliance, pricing…"
-                  aria-label="Cerca una sezione della dashboard"
+                  aria-label={t("dashboardShell.searchDashboard")}
                   className="w-full bg-transparent text-sm text-slate-700 outline-none placeholder:text-slate-400"
                 />
                 <span className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-400">Esc</span>
@@ -283,14 +313,14 @@ export function DashboardShell({ brand, items, children }: DashboardLayoutProps)
                           <span className="block text-sm font-semibold text-slate-900">{item.label}</span>
                           <span className="block text-xs text-slate-500">{item.href}</span>
                         </span>
-                        {isCurrent ? <span className="text-xs font-semibold text-indigo-500">Attivo</span> : null}
+                        {isCurrent ? <span className="text-xs font-semibold text-indigo-500">{t("dashboardShell.active")}</span> : null}
                       </button>
                     );
                   })}
                 </div>
               ) : (
                 <div className="rounded-2xl border border-dashed border-slate-200 px-4 py-8 text-center text-sm text-slate-500">
-                  Nessun risultato: prova con il nome della sezione o parte dell&apos;URL.
+                  {t("dashboardShell.noCommandResults")}
                 </div>
               )}
             </div>
@@ -314,7 +344,7 @@ export function DashboardShell({ brand, items, children }: DashboardLayoutProps)
                 className="inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-slate-200 bg-white text-slate-700 shadow-sm transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                 aria-haspopup="dialog"
                 aria-expanded={paletteOpen}
-                aria-label="Apri command palette"
+                aria-label={t("dashboardShell.openCommandPalette")}
               >
                 <Search className="h-5 w-5" />
               </button>
@@ -333,6 +363,69 @@ export function DashboardShell({ brand, items, children }: DashboardLayoutProps)
         </header>
         <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">{children}</div>
       </main>
+
+      {mobileMoreOpen ? (
+        <>
+          <button
+            type="button"
+            className="fixed inset-0 z-40 bg-slate-950/40 backdrop-blur-sm lg:hidden"
+            aria-label={t("common.close")}
+            onClick={() => setMobileMoreOpen(false)}
+          />
+          <aside
+            className="fixed inset-x-0 bottom-0 z-50 max-h-[70vh] overflow-y-auto rounded-t-3xl border-t border-indigo-100 bg-white pb-6 shadow-2xl lg:hidden"
+            role="dialog"
+            aria-modal="true"
+            aria-label={t("dashboardShell.moreSections")}
+          >
+            <div className="sticky top-0 flex items-center justify-between border-b border-slate-100 bg-white px-5 py-4">
+              <p className="text-sm font-semibold text-slate-900">{t("dashboardShell.moreSections")}</p>
+              <button
+                type="button"
+                onClick={() => setMobileMoreOpen(false)}
+                className="rounded-full p-2 text-slate-500 transition hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                aria-label={t("common.close")}
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <nav className="space-y-5 px-4 pt-3" aria-label="Sezioni aggiuntive">
+              {secondarySections.map((section) => (
+                <div key={section.titleKey}>
+                  <p className="mb-2 px-2 text-[11px] font-semibold uppercase tracking-[0.15em] text-slate-400">
+                    {t(section.titleKey)}
+                  </p>
+                  <div className="grid grid-cols-3 gap-2">
+                    {section.items.map((item) => {
+                      const isActive = item.href === "/dashboard"
+                        ? pathname === item.href
+                        : pathname === item.href || pathname.startsWith(item.href + "/");
+                      const label = item.labelKey ? t(item.labelKey) : item.label ?? item.href;
+
+                      return (
+                        <Link
+                          key={item.href}
+                          href={item.href}
+                          onClick={() => setMobileMoreOpen(false)}
+                          className={cn(
+                            "flex flex-col items-center gap-1.5 rounded-2xl px-2 py-3 text-center text-[11px] font-medium transition",
+                            isActive
+                              ? "bg-indigo-50 text-indigo-700"
+                              : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                          )}
+                        >
+                          <span className="h-5 w-5">{item.icon}</span>
+                          <span className="line-clamp-2 leading-tight">{label}</span>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </nav>
+          </aside>
+        </>
+      ) : null}
 
       <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-indigo-100 bg-white/95 px-2 py-2 backdrop-blur lg:hidden" aria-label="Azioni rapide dashboard">
         <div className="mx-auto grid max-w-7xl grid-cols-5 gap-2">
@@ -358,6 +451,21 @@ export function DashboardShell({ brand, items, children }: DashboardLayoutProps)
               </Link>
             );
           })}
+          <button
+            type="button"
+            onClick={() => setMobileMoreOpen(true)}
+            className={cn(
+              "flex min-h-14 flex-col items-center justify-center gap-1 rounded-2xl px-2 py-2 text-center text-[11px] font-medium transition",
+              mobileMoreOpen
+                ? "bg-indigo-50 text-indigo-700"
+                : "text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+            )}
+            aria-label={t("dashboardShell.moreSections")}
+            aria-expanded={mobileMoreOpen}
+          >
+            <ChevronUp className="h-5 w-5" />
+            <span className="line-clamp-1">{t("dashboardShell.moreButton")}</span>
+          </button>
         </div>
       </nav>
     </div>
@@ -399,7 +507,7 @@ function renderNavItem(
     >
       <span className="h-5 w-5">{item.icon}</span>
       <span className="min-w-0 flex-1 truncate">{label}</span>
-      {includeShortcutHint && isActive ? <span className="text-xs text-indigo-500">Attivo</span> : null}
+      {includeShortcutHint && isActive ? <span className="text-xs text-indigo-500">{t("dashboardShell.active")}</span> : null}
     </Link>
   );
 }

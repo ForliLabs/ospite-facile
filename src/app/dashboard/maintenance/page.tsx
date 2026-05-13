@@ -10,6 +10,7 @@ import {
 } from "@/lib/maintenance-tracker";
 import type { MaintenanceCategory, MaintenanceUrgency, MaintenanceStatus } from "@/lib/maintenance-tracker";
 import { getPropertyName, properties } from "@/lib/data";
+import { SampleDataBanner } from "@/components/sample-data-banner";
 
 const sampleTickets = [
   {
@@ -160,6 +161,7 @@ export default function MaintenancePage() {
 
   return (
     <div className="space-y-8">
+      <SampleDataBanner />
       <div>
         <h1 className="text-3xl font-bold text-slate-900">Manutenzione Smart</h1>
         <p className="mt-2 text-sm text-slate-500">

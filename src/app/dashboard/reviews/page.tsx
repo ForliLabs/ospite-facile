@@ -8,6 +8,7 @@ import {
 } from "@/lib/review-manager";
 import type { ReviewPlatform, ReviewSentiment } from "@/lib/review-manager";
 import { properties, getPropertyName } from "@/lib/data";
+import { SampleDataBanner } from "@/components/sample-data-banner";
 
 const sampleReviews = [
   {
@@ -166,6 +167,7 @@ export default function ReviewsPage() {
 
   return (
     <div className="space-y-8">
+      <SampleDataBanner />
       <div>
         <h1 className="text-3xl font-bold text-slate-900">Gestione Recensioni</h1>
         <p className="mt-2 text-sm text-slate-500">

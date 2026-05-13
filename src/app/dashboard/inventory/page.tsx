@@ -9,6 +9,7 @@ import {
 } from "@/lib/inventory-manager";
 import type { SupplyCategory, SupplyLevel } from "@/lib/inventory-manager";
 import { properties } from "@/lib/data";
+import { SampleDataBanner } from "@/components/sample-data-banner";
 
 const sampleInventory = DEFAULT_INVENTORY_ITEMS.map((item, i) => ({
   ...item,
@@ -125,6 +126,7 @@ export default function InventoryPage() {
 
   return (
     <div className="space-y-8">
+      <SampleDataBanner />
       <div>
         <h1 className="text-3xl font-bold text-slate-900">Gestione Scorte</h1>
         <p className="mt-2 text-sm text-slate-500">

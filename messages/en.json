@@ -74,6 +74,37 @@
     "adminHealth": "System Health",
     "analytics": "Revenue Analytics"
   },
+  "navSection": {
+    "core": "Main",
+    "operations": "Operations",
+    "finance": "Finance & Revenue",
+    "compliance": "Regulations",
+    "distribution": "Distribution",
+    "intelligence": "Intelligence",
+    "system": "System"
+  },
+  "agenda": {
+    "todayTitle": "Today's agenda",
+    "noItems": "Nothing scheduled for today. Enjoy the break!",
+    "checkIn": "Check-in",
+    "checkOut": "Check-out",
+    "cleaning": "Cleaning",
+    "guests": "guests",
+    "at": "at",
+    "setupTitle": "Set up your workspace",
+    "setupStep1Title": "Complete onboarding",
+    "setupStep1Desc": "Set up properties, tax details, and initial compliance checklist.",
+    "setupStep2Title": "Connect channels",
+    "setupStep2Desc": "Sync iCal and activate booking sites and operational notifications.",
+    "setupStep3Title": "Verify arrivals and cleanings",
+    "setupStep3Desc": "Check upcoming check-ins and team tasks before the first stay.",
+    "openOnboarding": "Open onboarding",
+    "viewCalendar": "View calendar"
+  },
+  "sampleData": {
+    "bannerTitle": "Sample data",
+    "bannerDescription": "This page shows demo data. Real content will appear after configuring your properties and bookings."
+  },
   "dashboard": {
     "title": "Property manager operations dashboard",
     "subtitle": "Everything under control, from bookings to regulations.",
@@ -172,5 +203,13 @@
     "contactHost": "Contact your host",
     "receipt": "Receipt",
     "thankYou": "Thank you for your stay!"
+  },
+  "dashboardShell": {
+    "openCommandPalette": "Open command palette",
+    "searchDashboard": "Search a dashboard section",
+    "moreSections": "More sections",
+    "active": "Active",
+    "moreButton": "More",
+    "noCommandResults": "No results: try the section name or part of the URL."
   }
 }

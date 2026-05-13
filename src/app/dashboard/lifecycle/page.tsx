@@ -1,6 +1,7 @@
 import { StatusBadge } from "@/components/ui";
 import { LIFECYCLE_STATES, getStateLabel, getNextTransitions } from "@/lib/booking-lifecycle";
 import { bookings } from "@/lib/data";
+import { SampleDataBanner } from "@/components/sample-data-banner";
 
 const sampleLifecycles = bookings.slice(0, 4).map((booking, i) => ({
   id: `lc-${i + 1}`,
@@ -36,6 +37,7 @@ function getEventVariant(status: string): "success" | "error" | "neutral" {
 export default function LifecyclePage() {
   return (
     <div className="space-y-8">
+      <SampleDataBanner />
       <div>
         <h1 className="text-3xl font-bold text-slate-900">Orchestratore Ciclo di Vita</h1>
         <p className="mt-2 text-sm text-slate-500">

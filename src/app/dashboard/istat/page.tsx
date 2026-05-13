@@ -6,6 +6,7 @@ import {
   getComplianceTypeLabel,
 } from "@/lib/istat-reporting";
 import { properties } from "@/lib/data";
+import { SampleDataBanner } from "@/components/sample-data-banner";
 import { IstatTables, type DeadlineRow, type ReportRow } from "./istat-tables";
 
 const sampleReports = [
@@ -89,6 +90,7 @@ export default function IstatPage() {
 
   return (
     <div className="space-y-8">
+      <SampleDataBanner />
       <div>
         <h1 className="text-3xl font-bold text-slate-900">ISTAT &amp; Statistiche Regionali</h1>
         <p className="mt-2 text-sm text-slate-500">
