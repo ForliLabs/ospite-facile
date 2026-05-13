@@ -137,9 +137,7 @@ export default function ComponentShowcasePage() {
       <section className="space-y-4">
         <h2 className="text-xl font-semibold text-slate-800">Dropdown</h2>
         <Dropdown
-          trigger={
-            <button className="rounded-lg border px-4 py-2 text-sm">Azioni ▾</button>
-          }
+          trigger={<span className="rounded-lg border px-4 py-2 text-sm">Azioni ▾</span>}
           items={[
             { id: "edit", label: "Modifica" },
             { id: "duplicate", label: "Duplica" },

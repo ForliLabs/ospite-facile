@@ -1,7 +1,7 @@
 // E2E Test: Health Check API
 // Critical Flow #1: System health verification
 
-import { test, expect } from "../fixtures/page-objects";
+import { test, expect } from "./fixtures/page-objects";
 
 test.describe("Health Check API", () => {
   test("GET /api/health returns healthy status", async ({ healthPage }) => {

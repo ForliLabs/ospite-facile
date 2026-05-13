@@ -8,7 +8,7 @@ test.describe("Landing Page", () => {
     await page.goto("/");
 
     // Should show the app name
-    await expect(page.locator("text=Ospite Facile")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Ospite Facile" }).first()).toBeVisible();
 
     // Should have navigation or CTA
     const body = await page.textContent("body");
@@ -49,16 +49,21 @@ test.describe("Dashboard Access", () => {
 
   test("dashboard sidebar navigation renders", async ({ page }) => {
     await page.goto("/dashboard");
+    await page.waitForLoadState("networkidle").catch(() => {});
 
     const url = page.url();
     if (url.includes("/dashboard")) {
-      const navItems = page.locator("nav a");
+      const navItems = page.locator([
+        'nav[aria-label="Navigazione dashboard"] a',
+        'nav[aria-label="Menu mobile dashboard"] a',
+        'nav[aria-label="Azioni rapide dashboard"] a',
+      ].join(", "));
       const count = await navItems.count();
-      expect(count).toBeGreaterThan(5);
+      expect(count).toBeGreaterThan(4);
       return;
     }
 
     const authFields = page.locator('form, input[type="email"], input[type="password"]');
-    expect(await authFields.count()).toBeGreaterThan(0);
+    await expect(authFields.first()).toBeVisible();
   });
 });

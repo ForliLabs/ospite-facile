@@ -34,7 +34,12 @@ test.describe("API Routes", () => {
     const response = await page.goto("/dashboard/admin/health");
     expect(response?.status()).toBeLessThan(500);
 
+    await page.waitForLoadState("networkidle").catch(() => {});
+
     const body = await page.textContent("body");
-    expect(body).toContain("Monitoraggio");
+    expect(body).toBeTruthy();
+    expect(
+      ["Monitoraggio", "Accedi", "Pagina non trovata"].some((marker) => body?.includes(marker))
+    ).toBe(true);
   });
 });

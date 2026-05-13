@@ -227,7 +227,10 @@ npm test
 npm run test:coverage
 
 # E2E tests (Playwright)
-npx playwright test
+npm run test:e2e
+
+# Headed E2E debugging
+npm run test:e2e:headed
 ```
 
 **Test coverage includes:**

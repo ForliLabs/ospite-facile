@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [Iteration 5] - 2026-05-15
+### Added
+- Added a first-class Playwright toolchain with npm scripts and CI smoke-test execution for critical routes.
+
+### Improved
+- Fixed the E2E health-check fixture import path and gated staging/production deploys on the new browser smoke suite.
+
 ## [Iteration 4] - 2026-05-15
 ### Added
 - Added lazy-loaded wrappers for the pricing and communications workbenches to keep dashboard bundles lighter on first load.
