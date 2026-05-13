@@ -44,6 +44,7 @@
   "nav": {
     "overview": "Übersicht",
     "properties": "Unterkünfte",
+    "bookings": "Buchungen",
     "guests": "Gäste",
     "orchestrator": "Orchestrator",
     "revenue": "Umsatzanalyse",

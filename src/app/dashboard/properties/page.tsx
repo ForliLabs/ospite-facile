@@ -247,9 +247,14 @@ export default async function PropertiesPage() {
               <h2 className="text-lg font-semibold text-slate-900">Vista portfolio</h2>
               <p className="text-sm text-slate-500">Cerca una proprietà e apri il dettaglio operativo completo.</p>
             </div>
-            <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">
-              {rows.length} record
-            </span>
+            <div className="flex items-center gap-3">
+              <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">
+                {rows.length} record
+              </span>
+              <Link href="/dashboard/properties/new" className="rounded-full bg-indigo-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-indigo-700">
+                + Nuova proprietà
+              </Link>
+            </div>
           </div>
           <div className="mt-4">
             <DataTable<PropertyRow>

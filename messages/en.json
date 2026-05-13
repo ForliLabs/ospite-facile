@@ -44,6 +44,7 @@
   "nav": {
     "overview": "Overview",
     "properties": "Properties",
+    "bookings": "Bookings",
     "guests": "Guests",
     "orchestrator": "Orchestrator",
     "revenue": "Revenue Intelligence",

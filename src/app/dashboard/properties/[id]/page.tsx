@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { PropertyDeleteButton } from "@/components/property-delete-button";
 import { requireAuth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
@@ -207,7 +208,13 @@ export default async function PropertyDetailPage({
               <p className="mt-1 text-2xl font-bold">{formatCurrency(property.nightlyRate)}</p>
             </div>
             <div className="flex flex-wrap gap-2 text-sm">
-              <Link href="/dashboard/pricing" className="rounded-full bg-indigo-600 px-3 py-2 font-semibold text-white hover:bg-indigo-700">
+              <Link href={`/dashboard/bookings/new?propertyId=${property.id}`} className="rounded-full bg-indigo-600 px-3 py-2 font-semibold text-white hover:bg-indigo-700">
+                + Nuova prenotazione
+              </Link>
+              <Link href={`/dashboard/properties/${property.id}/edit`} className="rounded-full bg-indigo-600 px-3 py-2 font-semibold text-white hover:bg-indigo-700">
+                Modifica proprietà
+              </Link>
+              <Link href="/dashboard/pricing" className="rounded-full border border-slate-200 px-3 py-2 font-semibold text-slate-700 hover:bg-slate-50">
                 Pricing
               </Link>
               <Link href="/dashboard/channels" className="rounded-full border border-slate-200 px-3 py-2 font-semibold text-slate-700 hover:bg-slate-50">
@@ -219,6 +226,7 @@ export default async function PropertyDetailPage({
               <Link href="/dashboard/compliance" className="rounded-full border border-slate-200 px-3 py-2 font-semibold text-slate-700 hover:bg-slate-50">
                 Compliance
               </Link>
+              <PropertyDeleteButton propertyId={property.id} propertyName={property.name} />
             </div>
           </div>
         </section>
@@ -341,6 +349,15 @@ export default async function PropertyDetailPage({
           </div>
 
           <div className="mt-6 space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-slate-700">Prenotazioni</h3>
+              <Link
+                href={`/dashboard/bookings/new?propertyId=${property.id}`}
+                className="rounded-full bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-indigo-700"
+              >
+                + Nuova prenotazione
+              </Link>
+            </div>
             {property.bookings.length ? (
               property.bookings.map((booking) => (
                 <div key={booking.id} className="rounded-2xl border border-slate-100 p-4">
@@ -351,9 +368,15 @@ export default async function PropertyDetailPage({
                         {formatDate(booking.startDate)} → {formatDate(booking.endDate)} · {booking.channel}
                       </p>
                     </div>
-                    <div className="flex flex-wrap gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <StatusBadge label={booking.checkInStatus} variant={booking.documents === "Ricevuti" ? "success" : "warning"} />
                       <StatusBadge label={`Documenti ${booking.documents}`} variant={booking.documents === "Ricevuti" ? "success" : booking.documents === "Da verificare" ? "warning" : "error"} />
+                      <Link
+                        href={`/dashboard/bookings/${booking.id}/edit`}
+                        className="text-xs font-semibold text-indigo-600 transition hover:text-indigo-800"
+                      >
+                        Modifica
+                      </Link>
                     </div>
                   </div>
                 </div>

@@ -4,6 +4,7 @@ import type { NavigationSection } from "@/components/dashboard";
 import {
   BarChart3,
   Bell,
+  BookOpen,
   Bot,
   Building2,
   Calculator,
@@ -39,6 +40,7 @@ const navigationSections: NavigationSection[] = [
     items: [
       { labelKey: "nav.overview", href: "/dashboard", icon: <House className="h-5 w-5" /> },
       { labelKey: "nav.properties", href: "/dashboard/properties", icon: <Building2 className="h-5 w-5" /> },
+      { labelKey: "nav.bookings", href: "/dashboard/bookings", icon: <BookOpen className="h-5 w-5" /> },
       { labelKey: "nav.guests", href: "/dashboard/guests", icon: <Users className="h-5 w-5" /> },
       { labelKey: "nav.calendar", href: "/dashboard/calendar-center", icon: <CalendarDays className="h-5 w-5" /> },
       { labelKey: "nav.notifications", href: "/dashboard/notifications", icon: <Bell className="h-5 w-5" /> },

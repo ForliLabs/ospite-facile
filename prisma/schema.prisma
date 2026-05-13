@@ -35,11 +35,11 @@ model User {
 }
 
 model Session {
-  id           String   @id @default(cuid())
-  userId       String
-  token        String   @unique
-  expiresAt    DateTime
-  createdAt    DateTime @default(now())
+  id        String   @id @default(cuid())
+  userId    String
+  token     String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
@@ -69,17 +69,17 @@ model Property {
   description String @default("")
   status      String @default("libero") // occupato | libero | pulizia
 
-  nightlyRate    Float @default(0)
-  weekendRate    Float @default(0)
-  minNights      Int   @default(1)
-  cleaningFee    Float @default(0)
+  nightlyRate    Float  @default(0)
+  weekendRate    Float  @default(0)
+  minNights      Int    @default(1)
+  cleaningFee    Float  @default(0)
   smartPricing   String @default("")
-  occupancyRate  Float @default(0)
-  monthlyRevenue Float @default(0)
+  occupancyRate  Float  @default(0)
+  monthlyRevenue Float  @default(0)
 
-  cinCode        String?
-  cinStatus      String? // Registrato | In verifica
-  istatStatus    String  @default("Da inviare")
+  cinCode     String?
+  cinStatus   String? // Registrato | In verifica
+  istatStatus String  @default("Da inviare")
 
   photos   String @default("[]") // JSON array of photo descriptions
   channels String @default("[]") // JSON array of channel objects
@@ -87,57 +87,57 @@ model Property {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  user             User              @relation(fields: [userId], references: [id], onDelete: Cascade)
-  bookings         Booking[]
-  compliance       Compliance?
-  cleaningTasks    CleaningTask[]
-  icalFeeds        ICalFeed[]
-  pricingRules     PricingRule[]
-  pricingSuggestions PricingSuggestion[]
-  safetyChecklist  SafetyCheckItem[]
+  user                User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bookings            Booking[]
+  compliance          Compliance?
+  cleaningTasks       CleaningTask[]
+  icalFeeds           ICalFeed[]
+  pricingRules        PricingRule[]
+  pricingSuggestions  PricingSuggestion[]
+  safetyChecklist     SafetyCheckItem[]
   complianceChecklist ComplianceCheckItem[]
-  cleanerAssignments CleanerAssignment[]
-  bookingSite      BookingSite?
+  cleanerAssignments  CleanerAssignment[]
+  bookingSite         BookingSite?
 }
 
 model Booking {
-  id         String @id @default(cuid())
-  propertyId String
-  guestName  String
-  guestEmail String @default("")
-  guestPhone String @default("")
-  startDate  String
-  endDate    String
-  channel    String // Airbnb | Booking.com | Sito diretto
-  checkInTime    String @default("15:00")
-  checkoutTime   String @default("10:00")
-  checkInStatus  String @default("In attesa documenti")
-  documents      String @default("Mancanti") // Ricevuti | Da verificare | Mancanti
-  totalAmount    Float  @default(0)
-  guests         Int    @default(1)
-  notes          String @default("")
+  id            String @id @default(cuid())
+  propertyId    String
+  guestName     String
+  guestEmail    String @default("")
+  guestPhone    String @default("")
+  startDate     String
+  endDate       String
+  channel       String // Airbnb | Booking.com | Sito diretto
+  checkInTime   String @default("15:00")
+  checkoutTime  String @default("10:00")
+  checkInStatus String @default("In attesa documenti")
+  documents     String @default("Mancanti") // Ricevuti | Da verificare | Mancanti
+  totalAmount   Float  @default(0)
+  guests        Int    @default(1)
+  notes         String @default("")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  property           Property             @relation(fields: [propertyId], references: [id], onDelete: Cascade)
-  alloggiatiFiling   AlloggiatiFilng?
-  tassaRecord        TassaDiSoggiorno?
-  communicationLogs  CommunicationLog[]
-  guestDocuments     GuestDocument[]
+  property          Property           @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  alloggiatiFiling  AlloggiatiFilng?
+  tassaRecord       TassaDiSoggiorno?
+  communicationLogs CommunicationLog[]
+  guestDocuments    GuestDocument[]
 }
 
 model Guest {
-  id            String  @id @default(cuid())
-  firstName     String
-  lastName      String
-  email         String  @default("")
-  phone         String  @default("")
-  documentType  String  @default("") // passport | id_card | driving_license
+  id             String @id @default(cuid())
+  firstName      String
+  lastName       String
+  email          String @default("")
+  phone          String @default("")
+  documentType   String @default("") // passport | id_card | driving_license
   documentNumber String @default("")
-  nationality   String  @default("")
-  dateOfBirth   String  @default("")
-  placeOfBirth  String  @default("")
+  nationality    String @default("")
+  dateOfBirth    String @default("")
+  placeOfBirth   String @default("")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -146,16 +146,16 @@ model Guest {
 }
 
 model GuestDocument {
-  id         String @id @default(cuid())
+  id         String  @id @default(cuid())
   bookingId  String
   guestId    String?
   type       String // passport | id_card
-  number     String @default("")
-  issuedBy   String @default("")
-  expiryDate String @default("")
-  photoUrl   String @default("")
-  status     String @default("pending") // pending | verified | rejected
-  ocrData    String @default("{}") // JSON for OCR-extracted data
+  number     String  @default("")
+  issuedBy   String  @default("")
+  expiryDate String  @default("")
+  photoUrl   String  @default("")
+  status     String  @default("pending") // pending | verified | rejected
+  ocrData    String  @default("{}") // JSON for OCR-extracted data
 
   createdAt DateTime @default(now())
 
@@ -166,14 +166,14 @@ model GuestDocument {
 // ─── Feature 3: Alloggiati Web Auto-Filing ───
 
 model AlloggiatiFilng {
-  id        String @id @default(cuid())
-  bookingId String @unique
-  status    String @default("Da inviare") // Da inviare | Programmato | In corso | Inviato | Errore
-  filedAt   DateTime?
+  id         String    @id @default(cuid())
+  bookingId  String    @unique
+  status     String    @default("Da inviare") // Da inviare | Programmato | In corso | Inviato | Errore
+  filedAt    DateTime?
   receiptUrl String?
   errorMsg   String?
-  retryCount Int    @default(0)
-  guestData  String @default("{}") // JSON blob of submitted data
+  retryCount Int       @default(0)
+  guestData  String    @default("{}") // JSON blob of submitted data
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -184,30 +184,30 @@ model AlloggiatiFilng {
 // ─── Feature 4: iCal Channel Sync ───
 
 model ICalFeed {
-  id         String @id @default(cuid())
+  id         String    @id @default(cuid())
   propertyId String
   channel    String // Airbnb | Booking.com | Other
   direction  String // import | export
   feedUrl    String
   lastSyncAt DateTime?
-  syncStatus String @default("idle") // idle | syncing | error
+  syncStatus String    @default("idle") // idle | syncing | error
   errorMsg   String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  property Property    @relation(fields: [propertyId], references: [id], onDelete: Cascade)
   events   ICalEvent[]
 }
 
 model ICalEvent {
-  id       String @id @default(cuid())
-  feedId   String
-  uid      String
-  summary  String @default("")
-  dtStart  String
-  dtEnd    String
-  isBlock  Boolean @default(false)
+  id      String  @id @default(cuid())
+  feedId  String
+  uid     String
+  summary String  @default("")
+  dtStart String
+  dtEnd   String
+  isBlock Boolean @default(false)
 
   createdAt DateTime @default(now())
 
@@ -215,14 +215,14 @@ model ICalEvent {
 }
 
 model ChannelConflict {
-  id          String @id @default(cuid())
-  propertyId  String
-  dateStart   String
-  dateEnd     String
-  sourceA     String
-  sourceB     String
-  status      String @default("open") // open | resolved | ignored
-  resolvedAt  DateTime?
+  id         String    @id @default(cuid())
+  propertyId String
+  dateStart  String
+  dateEnd    String
+  sourceA    String
+  sourceB    String
+  status     String    @default("open") // open | resolved | ignored
+  resolvedAt DateTime?
 
   createdAt DateTime @default(now())
 }
@@ -230,12 +230,12 @@ model ChannelConflict {
 // ─── Feature 5: Guest Communication Pipeline ───
 
 model CommunicationTemplate {
-  id       String @id @default(cuid())
+  id       String  @id @default(cuid())
   name     String
   trigger  String // booking_confirmed | pre_arrival_48h | check_in_day | mid_stay | checkout_reminder | review_request
-  channel  String @default("email") // email | whatsapp | in_app
-  language String @default("it") // it | en | de | fr
-  subject  String @default("")
+  channel  String  @default("email") // email | whatsapp | in_app
+  language String  @default("it") // it | en | de | fr
+  subject  String  @default("")
   body     String // Template with {{variables}}
   isActive Boolean @default(true)
 
@@ -244,11 +244,11 @@ model CommunicationTemplate {
 }
 
 model CommunicationRule {
-  id         String @id @default(cuid())
+  id         String  @id @default(cuid())
   userId     String
   templateId String
   trigger    String
-  delayHours Int    @default(0)
+  delayHours Int     @default(0)
   isActive   Boolean @default(true)
 
   createdAt DateTime @default(now())
@@ -257,16 +257,16 @@ model CommunicationRule {
 }
 
 model CommunicationLog {
-  id        String @id @default(cuid())
+  id        String    @id @default(cuid())
   bookingId String
   channel   String // email | whatsapp | in_app
-  direction String @default("outgoing") // outgoing | incoming
-  subject   String @default("")
-  body      String @default("")
-  status    String @default("sent") // draft | queued | sent | delivered | failed
+  direction String    @default("outgoing") // outgoing | incoming
+  subject   String    @default("")
+  body      String    @default("")
+  status    String    @default("sent") // draft | queued | sent | delivered | failed
   sentAt    DateTime?
-  note      String @default("")
-  timestamp String @default("")
+  note      String    @default("")
+  timestamp String    @default("")
 
   createdAt DateTime @default(now())
 
@@ -276,30 +276,30 @@ model CommunicationLog {
 // ─── Feature 6: Tassa di Soggiorno ───
 
 model MunicipalityTaxRule {
-  id            String @id @default(cuid())
-  municipality  String // Forlì, Cesena, Bertinoro, etc.
-  province      String @default("FC")
-  ratePerPerson Float  // per person per night
-  maxNights     Int    @default(7)
-  childExemptAge Int   @default(12)
-  isActive      Boolean @default(true)
+  id             String  @id @default(cuid())
+  municipality   String // Forlì, Cesena, Bertinoro, etc.
+  province       String  @default("FC")
+  ratePerPerson  Float // per person per night
+  maxNights      Int     @default(7)
+  childExemptAge Int     @default(12)
+  isActive       Boolean @default(true)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
 
 model TassaDiSoggiorno {
-  id          String @id @default(cuid())
-  bookingId   String @unique
-  municipality String
+  id            String    @id @default(cuid())
+  bookingId     String    @unique
+  municipality  String
   ratePerPerson Float
-  totalGuests  Int
-  exemptGuests Int    @default(0)
-  nights       Int
-  totalTax     Float
-  status       String @default("Da riscuotere") // Da riscuotere | Incassata | Versata
-  collectedAt  DateTime?
-  remittedAt   DateTime?
+  totalGuests   Int
+  exemptGuests  Int       @default(0)
+  nights        Int
+  totalTax      Float
+  status        String    @default("Da riscuotere") // Da riscuotere | Incassata | Versata
+  collectedAt   DateTime?
+  remittedAt    DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -308,11 +308,11 @@ model TassaDiSoggiorno {
 }
 
 model TaxRemittanceReport {
-  id           String @id @default(cuid())
+  id           String    @id @default(cuid())
   municipality String
   quarter      String // e.g. "2026-Q1"
   totalAmount  Float
-  status       String @default("draft") // draft | submitted | confirmed
+  status       String    @default("draft") // draft | submitted | confirmed
   submittedAt  DateTime?
   pdfUrl       String?
 
@@ -322,18 +322,18 @@ model TaxRemittanceReport {
 // ─── Feature 7: Stripe Subscription Billing ───
 
 model Subscription {
-  id               String @id @default(cuid())
-  userId           String
-  stripeCustomerId String?
-  stripeSubId      String?
-  stripePriceId    String?
-  planTier         String @default("starter")
-  status           String @default("trialing") // trialing | active | past_due | canceled | unpaid
+  id                 String    @id @default(cuid())
+  userId             String
+  stripeCustomerId   String?
+  stripeSubId        String?
+  stripePriceId      String?
+  planTier           String    @default("starter")
+  status             String    @default("trialing") // trialing | active | past_due | canceled | unpaid
   currentPeriodStart DateTime?
   currentPeriodEnd   DateTime?
-  trialEnd         DateTime?
-  cancelAt         DateTime?
-  propertyLimit    Int    @default(2) // starter=2, host=10, professional=50, agency=unlimited
+  trialEnd           DateTime?
+  cancelAt           DateTime?
+  propertyLimit      Int       @default(2) // starter=2, host=10, professional=50, agency=unlimited
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -343,15 +343,15 @@ model Subscription {
 }
 
 model Invoice {
-  id             String @id @default(cuid())
-  subscriptionId String
+  id              String    @id @default(cuid())
+  subscriptionId  String
   stripeInvoiceId String?
-  amount         Float
-  currency       String  @default("EUR")
-  status         String  @default("draft") // draft | open | paid | void | uncollectible
-  paidAt         DateTime?
-  pdfUrl         String?
-  hostedUrl      String?
+  amount          Float
+  currency        String    @default("EUR")
+  status          String    @default("draft") // draft | open | paid | void | uncollectible
+  paidAt          DateTime?
+  pdfUrl          String?
+  hostedUrl       String?
 
   createdAt DateTime @default(now())
 
@@ -361,14 +361,14 @@ model Invoice {
 // ─── Feature 8: Dynamic Pricing Engine ───
 
 model PricingRule {
-  id         String @id @default(cuid())
+  id         String  @id @default(cuid())
   propertyId String
   name       String
   type       String // weekend_uplift | seasonal | event | last_minute | min_stay
-  adjustment Float  // percentage or absolute value
+  adjustment Float // percentage or absolute value
   isPercent  Boolean @default(true)
-  conditions String @default("{}") // JSON conditions
-  priority   Int    @default(0)
+  conditions String  @default("{}") // JSON conditions
+  priority   Int     @default(0)
   isActive   Boolean @default(true)
 
   createdAt DateTime @default(now())
@@ -378,27 +378,27 @@ model PricingRule {
 }
 
 model LocalEvent {
-  id        String @id @default(cuid())
-  name      String
-  location  String @default("")
-  startDate String
-  endDate   String
-  category  String @default("") // fiera | festival | sport | cultural
-  impactRadius Float @default(20) // km
-  priceImpact  Float @default(15) // suggested % uplift
+  id           String @id @default(cuid())
+  name         String
+  location     String @default("")
+  startDate    String
+  endDate      String
+  category     String @default("") // fiera | festival | sport | cultural
+  impactRadius Float  @default(20) // km
+  priceImpact  Float  @default(15) // suggested % uplift
 
   createdAt DateTime @default(now())
 }
 
 model PricingSuggestion {
-  id          String @id @default(cuid())
-  propertyId  String
-  date        String
-  currentRate Float
+  id            String @id @default(cuid())
+  propertyId    String
+  date          String
+  currentRate   Float
   suggestedRate Float
-  reason      String
-  confidence  Float   @default(0.5)
-  status      String  @default("pending") // pending | applied | dismissed
+  reason        String
+  confidence    Float  @default(0.5)
+  status        String @default("pending") // pending | applied | dismissed
 
   createdAt DateTime @default(now())
 
@@ -408,15 +408,15 @@ model PricingSuggestion {
 // ─── Feature 9: Cleaning Operations ───
 
 model CleanerProfile {
-  id     String @id @default(cuid())
-  userId String @unique
-  phone  String @default("")
-  gpsEnabled Boolean @default(false)
-  avgCleaningTime Int @default(120) // minutes
-  rating Float @default(5.0)
-  totalCleanings Int @default(0)
+  id              String  @id @default(cuid())
+  userId          String  @unique
+  phone           String  @default("")
+  gpsEnabled      Boolean @default(false)
+  avgCleaningTime Int     @default(120) // minutes
+  rating          Float   @default(5.0)
+  totalCleanings  Int     @default(0)
 
-  user        User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user        User                @relation(fields: [userId], references: [id], onDelete: Cascade)
   assignments CleanerAssignment[]
   tasks       CleaningTask[]
 }
@@ -433,19 +433,19 @@ model CleanerAssignment {
 }
 
 model CleaningTask {
-  id          String @id @default(cuid())
-  propertyId  String
-  cleanerId   String?
-  scheduledAt DateTime?
-  startedAt   DateTime?
-  completedAt DateTime?
-  status      String @default("pending") // pending | notified | in_progress | photos_uploaded | verified | completed
-  checkoutTime String @default("")
-  checklist    String @default("[]") // JSON array of checklist items with completion status
-  photos       String @default("[]") // JSON array of photo URLs
+  id           String    @id @default(cuid())
+  propertyId   String
+  cleanerId    String?
+  scheduledAt  DateTime?
+  startedAt    DateTime?
+  completedAt  DateTime?
+  status       String    @default("pending") // pending | notified | in_progress | photos_uploaded | verified | completed
+  checkoutTime String    @default("")
+  checklist    String    @default("[]") // JSON array of checklist items with completion status
+  photos       String    @default("[]") // JSON array of photo URLs
   gpsArrival   String? // JSON {lat, lng, timestamp}
-  notes        String @default("")
-  duration     Int?   // actual minutes
+  notes        String    @default("")
+  duration     Int? // actual minutes
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -457,14 +457,14 @@ model CleaningTask {
 // ─── Feature 2 continued: Compliance ───
 
 model Compliance {
-  id         String @id @default(cuid())
-  propertyId String @unique
-  cinCode    String @default("")
-  cinStatus  String @default("In verifica")
-  tassaRiscossa    Float @default(0)
-  tassaDaVersare   Float @default(0)
-  tassaScadenza    String @default("")
-  istatStatus      String @default("Da inviare")
+  id             String @id @default(cuid())
+  propertyId     String @unique
+  cinCode        String @default("")
+  cinStatus      String @default("In verifica")
+  tassaRiscossa  Float  @default(0)
+  tassaDaVersare Float  @default(0)
+  tassaScadenza  String @default("")
+  istatStatus    String @default("Da inviare")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -493,44 +493,44 @@ model ComplianceCheckItem {
 // ─── Feature 10: Direct Booking Website ───
 
 model BookingSite {
-  id          String @id @default(cuid())
-  userId      String
-  propertyId  String @unique
-  slug        String @unique
-  customDomain String?
-  template    String @default("modern") // modern | classic | minimal
-  isPublished Boolean @default(false)
-  heroTitle   String @default("")
-  heroSubtitle String @default("")
-  primaryColor String @default("#4f46e5")
-  contactEmail String @default("")
-  contactPhone String @default("")
-  seoTitle     String @default("")
-  seoDescription String @default("")
-  galleryPhotos  String @default("[]") // JSON array
-  amenities      String @default("[]") // JSON array
-  houseRules     String @default("")
+  id             String  @id @default(cuid())
+  userId         String
+  propertyId     String  @unique
+  slug           String  @unique
+  customDomain   String?
+  template       String  @default("modern") // modern | classic | minimal
+  isPublished    Boolean @default(false)
+  heroTitle      String  @default("")
+  heroSubtitle   String  @default("")
+  primaryColor   String  @default("#4f46e5")
+  contactEmail   String  @default("")
+  contactPhone   String  @default("")
+  seoTitle       String  @default("")
+  seoDescription String  @default("")
+  galleryPhotos  String  @default("[]") // JSON array
+  amenities      String  @default("[]") // JSON array
+  houseRules     String  @default("")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  property       Property        @relation(fields: [propertyId], references: [id], onDelete: Cascade)
   directBookings DirectBooking[]
 }
 
 model DirectBooking {
-  id           String @id @default(cuid())
-  bookingSiteId String
-  guestName    String
-  guestEmail   String
-  guestPhone   String @default("")
-  checkIn      String
-  checkOut     String
-  guests       Int    @default(1)
-  totalAmount  Float
+  id              String  @id @default(cuid())
+  bookingSiteId   String
+  guestName       String
+  guestEmail      String
+  guestPhone      String  @default("")
+  checkIn         String
+  checkOut        String
+  guests          Int     @default(1)
+  totalAmount     Float
   stripePaymentId String?
-  status       String @default("pending") // pending | confirmed | paid | canceled
+  status          String  @default("pending") // pending | confirmed | paid | canceled
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -541,11 +541,11 @@ model DirectBooking {
 // ─── Feature 16: Unified Booking Lifecycle Orchestrator ───
 
 model BookingLifecycle {
-  id         String @id @default(cuid())
-  bookingId  String @unique
-  state      String @default("created") // created | documents_pending | documents_received | alloggiati_filed | tax_calculated | cleaning_scheduled | checked_in | mid_stay | checked_out | cleaning_complete | review_requested | archived
-  automationMode String @default("suggest") // suggest | auto
-  errorState String?
+  id               String    @id @default(cuid())
+  bookingId        String    @unique
+  state            String    @default("created") // created | documents_pending | documents_received | alloggiati_filed | tax_calculated | cleaning_scheduled | checked_in | mid_stay | checked_out | cleaning_complete | review_requested | archived
+  automationMode   String    @default("suggest") // suggest | auto
+  errorState       String?
   lastTransitionAt DateTime?
 
   createdAt DateTime @default(now())
@@ -555,15 +555,15 @@ model BookingLifecycle {
 }
 
 model BookingLifecycleEvent {
-  id          String @id @default(cuid())
-  lifecycleId String
-  fromState   String
-  toState     String
-  trigger     String // auto | manual | retry
-  featureAction String @default("") // e.g. "communication.sendTemplate" or "tax.calculate"
-  status      String @default("success") // success | failed | skipped
-  errorMsg    String?
-  executedAt  DateTime @default(now())
+  id            String   @id @default(cuid())
+  lifecycleId   String
+  fromState     String
+  toState       String
+  trigger       String // auto | manual | retry
+  featureAction String   @default("") // e.g. "communication.sendTemplate" or "tax.calculate"
+  status        String   @default("success") // success | failed | skipped
+  errorMsg      String?
+  executedAt    DateTime @default(now())
 
   lifecycle BookingLifecycle @relation(fields: [lifecycleId], references: [id], onDelete: Cascade)
 }
@@ -571,21 +571,21 @@ model BookingLifecycleEvent {
 // ─── Feature 17: Revenue Intelligence Dashboard ───
 
 model RevenueSnapshot {
-  id         String @id @default(cuid())
-  propertyId String
-  period     String // e.g. "2026-01" (monthly)
-  totalRevenue     Float @default(0)
-  otaCommissions   Float @default(0)
-  cleaningCosts    Float @default(0)
-  maintenanceCosts Float @default(0)
-  supplyCosts      Float @default(0)
-  taxCollected     Float @default(0)
-  netRevenue       Float @default(0)
-  occupancyRate    Float @default(0)
-  adr              Float @default(0) // Average Daily Rate
-  revpar           Float @default(0) // Revenue Per Available Room
-  totalNights      Int   @default(0)
-  bookedNights     Int   @default(0)
+  id                String @id @default(cuid())
+  propertyId        String
+  period            String // e.g. "2026-01" (monthly)
+  totalRevenue      Float  @default(0)
+  otaCommissions    Float  @default(0)
+  cleaningCosts     Float  @default(0)
+  maintenanceCosts  Float  @default(0)
+  supplyCosts       Float  @default(0)
+  taxCollected      Float  @default(0)
+  netRevenue        Float  @default(0)
+  occupancyRate     Float  @default(0)
+  adr               Float  @default(0) // Average Daily Rate
+  revpar            Float  @default(0) // Revenue Per Available Room
+  totalNights       Int    @default(0)
+  bookedNights      Int    @default(0)
   bookingsByChannel String @default("{}") // JSON: {"Airbnb": 5, "Booking.com": 3}
 
   createdAt DateTime @default(now())
@@ -597,14 +597,14 @@ model RevenueSnapshot {
 // ─── Feature 18: AI Guest Concierge ───
 
 model PropertyKnowledgeBase {
-  id         String @id @default(cuid())
-  propertyId String @unique
-  houseRules     String @default("")
-  checkInInstructions String @default("")
+  id                   String @id @default(cuid())
+  propertyId           String @unique
+  houseRules           String @default("")
+  checkInInstructions  String @default("")
   localRecommendations String @default("")
-  amenityDetails String @default("")
-  faqPairs       String @default("[]") // JSON array of {question, answer}
-  customContext  String @default("")
+  amenityDetails       String @default("")
+  faqPairs             String @default("[]") // JSON array of {question, answer}
+  customContext        String @default("")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -624,7 +624,7 @@ model ConciergeConversation {
 }
 
 model ConciergeMessage {
-  id             String @id @default(cuid())
+  id             String  @id @default(cuid())
   conversationId String
   role           String // guest | assistant | host
   content        String
@@ -654,40 +654,40 @@ model CalendarBlock {
 // ─── Feature 20: Owner Financial Reporting & Fatturazione ───
 
 model OwnerProfile {
-  id            String @id @default(cuid())
-  managerId     String // User.id of the property manager
-  ownerName     String
-  ownerEmail    String @default("")
-  ownerPhone    String @default("")
-  partitaIva    String @default("") // VAT number
-  codiceFiscale String @default("")
-  address       String @default("")
-  commissionType String @default("percent") // percent | fixed
-  commissionValue Float @default(15) // 15% or fixed EUR amount
-  propertyIds   String @default("[]") // JSON array of property IDs
+  id              String @id @default(cuid())
+  managerId       String // User.id of the property manager
+  ownerName       String
+  ownerEmail      String @default("")
+  ownerPhone      String @default("")
+  partitaIva      String @default("") // VAT number
+  codiceFiscale   String @default("")
+  address         String @default("")
+  commissionType  String @default("percent") // percent | fixed
+  commissionValue Float  @default(15) // 15% or fixed EUR amount
+  propertyIds     String @default("[]") // JSON array of property IDs
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  reports OwnerReport[]
+  reports  OwnerReport[]
   invoices OwnerInvoice[]
 }
 
 model OwnerReport {
-  id           String @id @default(cuid())
-  ownerProfileId String
-  period       String // e.g. "2026-01"
-  grossRevenue Float @default(0)
-  otaCommissions Float @default(0)
-  cleaningCosts Float @default(0)
-  maintenanceCosts Float @default(0)
-  supplyCosts  Float @default(0)
-  taxCollected Float @default(0)
-  managerCommission Float @default(0)
-  netOwnerPayout Float @default(0)
-  status       String @default("draft") // draft | generated | sent
-  pdfUrl       String?
-  sentAt       DateTime?
+  id                String    @id @default(cuid())
+  ownerProfileId    String
+  period            String // e.g. "2026-01"
+  grossRevenue      Float     @default(0)
+  otaCommissions    Float     @default(0)
+  cleaningCosts     Float     @default(0)
+  maintenanceCosts  Float     @default(0)
+  supplyCosts       Float     @default(0)
+  taxCollected      Float     @default(0)
+  managerCommission Float     @default(0)
+  netOwnerPayout    Float     @default(0)
+  status            String    @default("draft") // draft | generated | sent
+  pdfUrl            String?
+  sentAt            DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -696,16 +696,16 @@ model OwnerReport {
 }
 
 model OwnerInvoice {
-  id             String @id @default(cuid())
+  id             String    @id @default(cuid())
   ownerProfileId String
-  invoiceNumber  String @default("")
+  invoiceNumber  String    @default("")
   period         String
-  amount         Float @default(0)
-  vatAmount      Float @default(0)
-  totalAmount    Float @default(0)
-  tipoDocumento  String @default("TD01") // FatturaPA document type
-  sdiStatus      String @default("draft") // draft | generated | sent | delivered | accepted | rejected
-  xmlContent     String @default("") // FatturaPA XML
+  amount         Float     @default(0)
+  vatAmount      Float     @default(0)
+  totalAmount    Float     @default(0)
+  tipoDocumento  String    @default("TD01") // FatturaPA document type
+  sdiStatus      String    @default("draft") // draft | generated | sent | delivered | accepted | rejected
+  xmlContent     String    @default("") // FatturaPA XML
   pdfUrl         String?
   sentAt         DateTime?
 
@@ -718,49 +718,49 @@ model OwnerInvoice {
 // ─── Feature 21: Smart Maintenance Tracker ───
 
 model MaintenanceTicket {
-  id          String @id @default(cuid())
-  propertyId  String
-  reporterId  String? // User.id or cleaner who reported
-  category    String @default("general") // plumbing | electrical | appliance | structural | hvac | general
-  urgency     String @default("normal") // low | normal | high | emergency
-  title       String
-  description String @default("")
-  photos      String @default("[]") // JSON array of photo URLs
-  status      String @default("open") // open | assigned | in_progress | resolved | closed
-  vendorId    String?
+  id            String    @id @default(cuid())
+  propertyId    String
+  reporterId    String? // User.id or cleaner who reported
+  category      String    @default("general") // plumbing | electrical | appliance | structural | hvac | general
+  urgency       String    @default("normal") // low | normal | high | emergency
+  title         String
+  description   String    @default("")
+  photos        String    @default("[]") // JSON array of photo URLs
+  status        String    @default("open") // open | assigned | in_progress | resolved | closed
+  vendorId      String?
   estimatedCost Float?
-  actualCost   Float?
-  resolvedAt   DateTime?
-  scheduledFor DateTime?
-  notes        String @default("")
+  actualCost    Float?
+  resolvedAt    DateTime?
+  scheduledFor  DateTime?
+  notes         String    @default("")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
 
 model MaintenanceVendor {
-  id         String @id @default(cuid())
-  name       String
-  specialty  String @default("") // plumbing | electrical | hvac | general
-  phone      String @default("")
-  email      String @default("")
-  rating     Float  @default(5.0)
-  totalJobs  Int    @default(0)
-  notes      String @default("")
+  id        String @id @default(cuid())
+  name      String
+  specialty String @default("") // plumbing | electrical | hvac | general
+  phone     String @default("")
+  email     String @default("")
+  rating    Float  @default(5.0)
+  totalJobs Int    @default(0)
+  notes     String @default("")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
 
 model PreventiveMaintenance {
-  id          String @id @default(cuid())
-  propertyId  String
-  taskName    String
-  category    String @default("general")
-  intervalDays Int   @default(90) // repeat every N days
+  id              String    @id @default(cuid())
+  propertyId      String
+  taskName        String
+  category        String    @default("general")
+  intervalDays    Int       @default(90) // repeat every N days
   lastCompletedAt DateTime?
-  nextDueAt   DateTime?
-  notes       String @default("")
+  nextDueAt       DateTime?
+  notes           String    @default("")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -769,19 +769,19 @@ model PreventiveMaintenance {
 // ─── Feature 22: Guest Review & Reputation Manager ───
 
 model GuestReview {
-  id          String @id @default(cuid())
-  propertyId  String
-  bookingId   String?
-  guestName   String @default("")
-  platform    String @default("direct") // airbnb | booking_com | direct | google
-  rating      Float  @default(5.0)
-  reviewText  String @default("")
-  sentiment   String @default("positive") // positive | neutral | negative
+  id           String    @id @default(cuid())
+  propertyId   String
+  bookingId    String?
+  guestName    String    @default("")
+  platform     String    @default("direct") // airbnb | booking_com | direct | google
+  rating       Float     @default(5.0)
+  reviewText   String    @default("")
+  sentiment    String    @default("positive") // positive | neutral | negative
   responseText String?
-  respondedAt DateTime?
-  requestedAt DateTime? // when review request was sent
-  receivedAt  DateTime?
-  isVerified  Boolean @default(false)
+  respondedAt  DateTime?
+  requestedAt  DateTime? // when review request was sent
+  receivedAt   DateTime?
+  isVerified   Boolean   @default(false)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -801,16 +801,16 @@ model ReviewTemplate {
 // ─── Feature 23: Seasonal Inventory & Supplies Manager ───
 
 model InventoryItem {
-  id         String @id @default(cuid())
-  propertyId String
-  name       String
-  category   String @default("general") // linens | toiletries | cleaning | kitchen | general
-  unit       String @default("pz") // pz | kg | L
-  currentLevel String @default("ok") // ok | low | out
-  reorderThreshold Int @default(5)
-  costPerUnit Float @default(0)
+  id                String @id @default(cuid())
+  propertyId        String
+  name              String
+  category          String @default("general") // linens | toiletries | cleaning | kitchen | general
+  unit              String @default("pz") // pz | kg | L
+  currentLevel      String @default("ok") // ok | low | out
+  reorderThreshold  Int    @default(5)
+  costPerUnit       Float  @default(0)
   preferredSupplier String @default("")
-  notes      String @default("")
+  notes             String @default("")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -819,13 +819,13 @@ model InventoryItem {
 }
 
 model SupplyLog {
-  id            String @id @default(cuid())
+  id              String @id @default(cuid())
   inventoryItemId String
-  action        String // restock | consumed | flagged_low | ordered
-  quantity      Int    @default(0)
-  cost          Float  @default(0)
-  reportedBy    String @default("") // cleaner name or system
-  notes         String @default("")
+  action          String // restock | consumed | flagged_low | ordered
+  quantity        Int    @default(0)
+  cost            Float  @default(0)
+  reportedBy      String @default("") // cleaner name or system
+  notes           String @default("")
 
   createdAt DateTime @default(now())
 
@@ -835,19 +835,19 @@ model SupplyLog {
 // ─── Feature 24: Co-Host Marketplace ───
 
 model CoHostProfile {
-  id          String @id @default(cuid())
-  userId      String @unique
-  displayName String
-  bio         String @default("")
-  phone       String @default("")
-  coverageArea String @default("Forlì-Cesena") // geographic area
-  servicePackages String @default("[]") // JSON: ["full_management", "check_in_only", "cleaning_only", "compliance_only"]
-  portfolioSize Int   @default(0)
-  yearsExperience Int @default(0)
-  rating      Float  @default(5.0)
-  totalMatches Int   @default(0)
-  isVerified  Boolean @default(false)
-  isActive    Boolean @default(true)
+  id              String  @id @default(cuid())
+  userId          String  @unique
+  displayName     String
+  bio             String  @default("")
+  phone           String  @default("")
+  coverageArea    String  @default("Forlì-Cesena") // geographic area
+  servicePackages String  @default("[]") // JSON: ["full_management", "check_in_only", "cleaning_only", "compliance_only"]
+  portfolioSize   Int     @default(0)
+  yearsExperience Int     @default(0)
+  rating          Float   @default(5.0)
+  totalMatches    Int     @default(0)
+  isVerified      Boolean @default(false)
+  isActive        Boolean @default(true)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -856,24 +856,24 @@ model CoHostProfile {
 }
 
 model CoHostMatch {
-  id            String @id @default(cuid())
-  ownerUserId   String // property owner
-  coHostProfileId String
-  propertyIds   String @default("[]") // JSON array
-  serviceType   String @default("full_management")
-  commissionType String @default("percent") // percent | fixed
-  commissionValue Float @default(20)
-  status        String @default("pending") // pending | active | paused | terminated
-  startDate     String?
-  endDate       String?
-  platformFeePercent Float @default(7.5)
-  notes         String @default("")
+  id                 String  @id @default(cuid())
+  ownerUserId        String // property owner
+  coHostProfileId    String
+  propertyIds        String  @default("[]") // JSON array
+  serviceType        String  @default("full_management")
+  commissionType     String  @default("percent") // percent | fixed
+  commissionValue    Float   @default(20)
+  status             String  @default("pending") // pending | active | paused | terminated
+  startDate          String?
+  endDate            String?
+  platformFeePercent Float   @default(7.5)
+  notes              String  @default("")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  coHostProfile CoHostProfile @relation(fields: [coHostProfileId], references: [id], onDelete: Cascade)
-  ratings CoHostRating[]
+  coHostProfile CoHostProfile  @relation(fields: [coHostProfileId], references: [id], onDelete: Cascade)
+  ratings       CoHostRating[]
 }
 
 model CoHostRating {
@@ -891,20 +891,20 @@ model CoHostRating {
 // ─── Feature 25: ISTAT Reporting & Regional Statistics ───
 
 model IstatReport {
-  id           String @id @default(cuid())
-  propertyId   String
-  period       String // e.g. "2026-01" (monthly)
-  totalArrivals    Int @default(0)
-  totalDepartures  Int @default(0)
-  totalNights      Int @default(0)
-  italianGuests    Int @default(0)
-  foreignGuests    Int @default(0)
-  nationalityBreakdown String @default("{}") // JSON: {"IT": 5, "DE": 3, "FR": 2}
-  accommodationType String @default("appartamento") // appartamento | casa_vacanze | b_and_b
-  formC59Data  String @default("{}") // JSON for C/59 form fields
-  status       String @default("draft") // draft | generated | submitted | confirmed
-  submittedAt  DateTime?
-  pdfUrl       String?
+  id                   String    @id @default(cuid())
+  propertyId           String
+  period               String // e.g. "2026-01" (monthly)
+  totalArrivals        Int       @default(0)
+  totalDepartures      Int       @default(0)
+  totalNights          Int       @default(0)
+  italianGuests        Int       @default(0)
+  foreignGuests        Int       @default(0)
+  nationalityBreakdown String    @default("{}") // JSON: {"IT": 5, "DE": 3, "FR": 2}
+  accommodationType    String    @default("appartamento") // appartamento | casa_vacanze | b_and_b
+  formC59Data          String    @default("{}") // JSON for C/59 form fields
+  status               String    @default("draft") // draft | generated | submitted | confirmed
+  submittedAt          DateTime?
+  pdfUrl               String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -913,14 +913,14 @@ model IstatReport {
 }
 
 model IstatBenchmark {
-  id       String @id @default(cuid())
-  province String @default("FC")
-  period   String // e.g. "2026-01"
-  avgOccupancyRate Float @default(0)
-  avgStayDuration  Float @default(0)
-  totalArrivals    Int   @default(0)
-  internationalPercent Float @default(0)
-  topNationalities String @default("[]") // JSON array
+  id                   String @id @default(cuid())
+  province             String @default("FC")
+  period               String // e.g. "2026-01"
+  avgOccupancyRate     Float  @default(0)
+  avgStayDuration      Float  @default(0)
+  totalArrivals        Int    @default(0)
+  internationalPercent Float  @default(0)
+  topNationalities     String @default("[]") // JSON array
 
   createdAt DateTime @default(now())
 
@@ -928,14 +928,14 @@ model IstatBenchmark {
 }
 
 model ComplianceDeadline {
-  id           String @id @default(cuid())
-  propertyId   String
-  type         String // alloggiati | tassa_quarterly | istat_monthly | cin_renewal
-  description  String @default("")
-  dueDate      String
-  status       String @default("pending") // pending | completed | overdue | dismissed
-  completedAt  DateTime?
-  notes        String @default("")
+  id          String    @id @default(cuid())
+  propertyId  String
+  type        String // alloggiati | tassa_quarterly | istat_monthly | cin_renewal
+  description String    @default("")
+  dueDate     String
+  status      String    @default("pending") // pending | completed | overdue | dismissed
+  completedAt DateTime?
+  notes       String    @default("")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -944,19 +944,19 @@ model ComplianceDeadline {
 // ─── Feature 2 (Iter 4): Persistent State Layer ───
 
 model Job {
-  id           String    @id @default(cuid())
-  type         String    // e.g. "alloggiati_filing", "ical_sync", "notification_send"
-  payload      String    @default("{}") // JSON
-  status       String    @default("pending") // pending | processing | completed | failed | dead_letter
-  priority     Int       @default(0)
-  attempts     Int       @default(0)
-  maxAttempts  Int       @default(3)
-  lastError    String?
-  scheduledAt  DateTime?
-  startedAt    DateTime?
-  completedAt  DateTime?
-  nextRunAt    DateTime?
-  cronExpr     String?   // for recurring jobs
+  id          String    @id @default(cuid())
+  type        String // e.g. "alloggiati_filing", "ical_sync", "notification_send"
+  payload     String    @default("{}") // JSON
+  status      String    @default("pending") // pending | processing | completed | failed | dead_letter
+  priority    Int       @default(0)
+  attempts    Int       @default(0)
+  maxAttempts Int       @default(3)
+  lastError   String?
+  scheduledAt DateTime?
+  startedAt   DateTime?
+  completedAt DateTime?
+  nextRunAt   DateTime?
+  cronExpr    String? // for recurring jobs
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -968,14 +968,14 @@ model Job {
 }
 
 model JobExecution {
-  id        String   @id @default(cuid())
+  id        String    @id @default(cuid())
   jobId     String
   attempt   Int
-  status    String   @default("running") // running | success | failed
+  status    String    @default("running") // running | success | failed
   output    String?
   error     String?
-  duration  Int?     // milliseconds
-  startedAt DateTime @default(now())
+  duration  Int? // milliseconds
+  startedAt DateTime  @default(now())
   endedAt   DateTime?
 
   job Job @relation(fields: [jobId], references: [id], onDelete: Cascade)
@@ -1005,7 +1005,7 @@ model ApiKeyRecord {
   userId      String
   name        String
   keyHash     String    @unique
-  keyPrefix   String    // first 8 chars for display
+  keyPrefix   String // first 8 chars for display
   permissions String    @default("[]") // JSON array of scopes
   lastUsedAt  DateTime?
   expiresAt   DateTime?
@@ -1036,14 +1036,14 @@ model WebhookSubscription {
 }
 
 model WebhookDelivery {
-  id              String   @id @default(cuid())
-  subscriptionId  String
-  event           String
-  payload         String   @default("{}") // JSON
-  statusCode      Int?
-  responseBody    String?
-  attempts        Int      @default(1)
-  deliveredAt     DateTime?
+  id             String    @id @default(cuid())
+  subscriptionId String
+  event          String
+  payload        String    @default("{}") // JSON
+  statusCode     Int?
+  responseBody   String?
+  attempts       Int       @default(1)
+  deliveredAt    DateTime?
 
   createdAt DateTime @default(now())
 
@@ -1076,7 +1076,7 @@ model AccessCode {
 model LockEvent {
   id           String   @id @default(cuid())
   accessCodeId String
-  eventType    String   // unlock | lock | code_created | code_expired | battery_low | error
+  eventType    String // unlock | lock | code_created | code_expired | battery_low | error
   details      String   @default("{}") // JSON
   timestamp    DateTime @default(now())
 
@@ -1104,14 +1104,14 @@ model GuestPortalToken {
 // ─── Feature 3 (Iter 4): AI Guest Communication ───
 
 model AiConversationConfig {
-  id             String  @id @default(cuid())
-  propertyId     String  @unique
-  tone           String  @default("professional") // professional | friendly | formal
-  autoReply      Boolean @default(false)
-  confidenceThreshold Float @default(0.85)
-  languages      String  @default("[\"it\",\"en\"]") // JSON array
-  maxAutoRepliesPerDay Int @default(50)
-  systemPrompt   String  @default("")
+  id                   String  @id @default(cuid())
+  propertyId           String  @unique
+  tone                 String  @default("professional") // professional | friendly | formal
+  autoReply            Boolean @default(false)
+  confidenceThreshold  Float   @default(0.85)
+  languages            String  @default("[\"it\",\"en\"]") // JSON array
+  maxAutoRepliesPerDay Int     @default(50)
+  systemPrompt         String  @default("")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
