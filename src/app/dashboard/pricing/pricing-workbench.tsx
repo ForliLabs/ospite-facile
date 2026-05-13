@@ -5,13 +5,13 @@ import { useRouter } from "next/navigation";
 import { EmptyState } from "@/components/ui-states";
 import { useToast } from "@/components/ui/toast";
 
-type PricingRuleView = {
+export type PricingRuleView = {
   name: string;
   description: string;
   adjustmentLabel: string;
 };
 
-type PricingSuggestionView = {
+export type PricingSuggestionView = {
   id: string;
   date: string;
   currentRate: number;
@@ -21,7 +21,7 @@ type PricingSuggestionView = {
   status: string;
 };
 
-type PricingPropertyView = {
+export type PricingPropertyView = {
   id: string;
   name: string;
   city: string;
@@ -33,7 +33,7 @@ type PricingPropertyView = {
   suggestions: PricingSuggestionView[];
 };
 
-type EventCard = {
+export type EventCard = {
   name: string;
   category: string;
   location: string;
@@ -63,13 +63,15 @@ function getDeltaColor(baseRate: number, suggestedRate: number) {
   return "bg-slate-100 text-slate-600";
 }
 
+export interface PricingWorkbenchProps {
+  highlightedEvents: EventCard[];
+  initialProperties: PricingPropertyView[];
+}
+
 export function PricingWorkbench({
   highlightedEvents,
   initialProperties,
-}: {
-  highlightedEvents: EventCard[];
-  initialProperties: PricingPropertyView[];
-}) {
+}: PricingWorkbenchProps) {
   const [properties, setProperties] = useState(initialProperties);
   const [busySuggestionId, setBusySuggestionId] = useState<string | null>(null);
   const router = useRouter();

@@ -8,7 +8,7 @@ import {
   type PricingConditions,
   type PricingRuleConfig,
 } from "@/lib/pricing-engine";
-import { PricingWorkbench } from "./pricing-workbench";
+import { LazyPricingWorkbench } from "./pricing-workbench-lazy";
 
 function parseConditions(value: string): PricingConditions {
   try {
@@ -79,6 +79,22 @@ export default async function PricingPage() {
   ]);
 
   const events = dbEvents.length ? dbEvents : ROMAGNA_EVENTS;
+  const propertyIds = properties.map((property) => property.id);
+  const existingSuggestions = propertyIds.length
+    ? await prisma.pricingSuggestion.findMany({
+        where: {
+          propertyId: { in: propertyIds },
+          status: { in: ["pending", "applied", "dismissed"] },
+        },
+        orderBy: [{ propertyId: "asc" }, { date: "asc" }],
+      })
+    : [];
+  const suggestionsByProperty = existingSuggestions.reduce((map, suggestion) => {
+    const bucket = map.get(suggestion.propertyId) ?? [];
+    bucket.push(suggestion);
+    map.set(suggestion.propertyId, bucket);
+    return map;
+  }, new Map<string, typeof existingSuggestions>());
   const highlightedEvents = events
     .filter((event) => event.endDate >= new Date().toISOString().slice(0, 10))
     .slice(0, 4)
@@ -104,21 +120,16 @@ export default async function PricingPage() {
           }))
         : DEFAULT_PRICING_RULES;
 
-      const relevantEvents = getRelevantEvents(property.city, events).slice(0, 3);
-      let suggestions = await prisma.pricingSuggestion.findMany({
-        where: {
-          propertyId: property.id,
-          status: { in: ["pending", "applied", "dismissed"] },
-        },
-        orderBy: { date: "asc" },
-      });
+      const cityEvents = getRelevantEvents(property.city, events);
+      const relevantEvents = cityEvents.slice(0, 3);
+      let suggestions = suggestionsByProperty.get(property.id) ?? [];
 
       if (suggestions.length === 0) {
         const generated = generatePricingSuggestions(
           property.nightlyRate,
           14,
           rules,
-          getRelevantEvents(property.city, events)
+          cityEvents
         );
 
         suggestions = await prisma.$transaction(
@@ -175,7 +186,7 @@ export default async function PricingPage() {
         </p>
       </section>
 
-      <PricingWorkbench highlightedEvents={highlightedEvents} initialProperties={hydratedProperties} />
+      <LazyPricingWorkbench highlightedEvents={highlightedEvents} initialProperties={hydratedProperties} />
     </div>
   );
 }

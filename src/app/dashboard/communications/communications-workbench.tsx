@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { EmptyState } from "@/components/ui-states";
 import { useToast } from "@/components/ui/toast";
 
-type BookingOption = {
+export type BookingOption = {
   id: string;
   guestName: string;
   propertyName: string;
@@ -36,7 +36,11 @@ function formatDate(value: string) {
   }).format(new Date(value));
 }
 
-export function CommunicationsWorkbench({ bookings }: { bookings: BookingOption[] }) {
+export interface CommunicationsWorkbenchProps {
+  bookings: BookingOption[];
+}
+
+export function CommunicationsWorkbench({ bookings }: CommunicationsWorkbenchProps) {
   const [bookingId, setBookingId] = useState(bookings[0]?.id ?? "");
   const [channel, setChannel] = useState<(typeof channelOptions)[number]["value"]>("email");
   const [trigger, setTrigger] = useState<(typeof triggerOptions)[number]["value"]>("manual");

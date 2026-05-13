@@ -11,7 +11,7 @@ import {
   type CommunicationTrigger,
   type TemplateVariables,
 } from "@/lib/communication";
-import { CommunicationsWorkbench } from "./communications-workbench";
+import { LazyCommunicationsWorkbench } from "./communications-workbench-lazy";
 
 const triggerOrder: CommunicationTrigger[] = [
   "booking_confirmed",
@@ -121,7 +121,7 @@ export default async function CommunicationsPage() {
         </p>
       </section>
 
-      <CommunicationsWorkbench bookings={bookingOptions} />
+      <LazyCommunicationsWorkbench bookings={bookingOptions} />
 
       <section className="grid gap-6 xl:grid-cols-[1.1fr_0.9fr]">
         <div className="rounded-3xl border border-indigo-100 bg-white p-6 shadow-sm">

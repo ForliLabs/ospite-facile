@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [Iteration 4] - 2026-05-15
+### Added
+- Added lazy-loaded wrappers for the pricing and communications workbenches to keep dashboard bundles lighter on first load.
+
+### Improved
+- Optimized package imports for `lucide-react`, enabled modern image formats, reduced pricing dashboard query fan-out, and removed the optional OCR build warning path.
+
 ## [Iteration 3] - 2026-05-15
 ### Added
 - Added security-focused tests covering CSRF validation, rate limiting, legacy auth compatibility, and notification ownership scoping.
