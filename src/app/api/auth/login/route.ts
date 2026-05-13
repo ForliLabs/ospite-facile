@@ -9,10 +9,22 @@ import {
 } from "@/lib/auth";
 import { logger } from "@/lib/observability";
 import { prisma } from "@/lib/prisma";
+import { createRateLimiter, getClientIp, verifyStateChangingRequest } from "@/lib/security";
 import { loginSchema, validate } from "@/lib/validation";
+
+const authRateLimiter = createRateLimiter(15 * 60 * 1000, 10);
 
 export async function POST(request: Request) {
   try {
+    if (!(await verifyStateChangingRequest(request))) {
+      return Response.json({ error: "Richiesta non valida" }, { status: 403 });
+    }
+
+    const rateLimit = authRateLimiter.check(getClientIp(request));
+    if (!rateLimit.allowed) {
+      return Response.json({ error: "Troppi tentativi di accesso. Riprova tra qualche minuto." }, { status: 429 });
+    }
+
     const body = await request.json();
     const parsed = validate(loginSchema, body);
 

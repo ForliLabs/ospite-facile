@@ -1,5 +1,6 @@
 import { getSession } from "@/lib/auth";
 import { StripeServiceError, createCheckoutConfig, getPlan, stripeService, type PlanTier } from "@/lib/stripe-billing";
+import { verifyStateChangingRequest } from "@/lib/security";
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
@@ -13,6 +14,10 @@ interface CheckoutRequestBody {
 
 export async function POST(request: NextRequest) {
   try {
+    if (!(await verifyStateChangingRequest(request))) {
+      return NextResponse.json({ error: "Richiesta non valida" }, { status: 403 });
+    }
+
     const session = await getSession();
     if (!session) {
       return NextResponse.json({ error: "Non autorizzato" }, { status: 401 });
@@ -46,8 +51,7 @@ export async function POST(request: NextRequest) {
       planTier: selectedPlan?.tier ?? session.planTier,
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Errore durante la creazione del checkout";
     const status = error instanceof StripeServiceError ? error.statusCode : 500;
-    return NextResponse.json({ error: message }, { status });
+    return NextResponse.json({ error: "Errore durante la creazione del checkout" }, { status });
   }
 }

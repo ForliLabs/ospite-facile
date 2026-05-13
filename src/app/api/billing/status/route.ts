@@ -26,8 +26,7 @@ export async function GET(request: NextRequest) {
       },
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Errore nel recupero stato billing";
     const status = error instanceof StripeServiceError ? error.statusCode : 500;
-    return NextResponse.json({ error: message }, { status });
+    return NextResponse.json({ error: "Errore nel recupero dello stato billing" }, { status });
   }
 }

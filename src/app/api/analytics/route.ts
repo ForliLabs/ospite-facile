@@ -27,9 +27,9 @@ export async function GET(req: Request) {
     // Default: portfolio summary
     const summary = await calculatePortfolioSummary(session.userId, period);
     return Response.json(summary);
-  } catch (error) {
+  } catch {
     return Response.json(
-      { error: "Errore nel calcolo delle analisi", details: error instanceof Error ? error.message : undefined },
+      { error: "Errore nel calcolo delle analisi" },
       { status: 500 }
     );
   }

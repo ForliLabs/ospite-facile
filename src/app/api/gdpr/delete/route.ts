@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { deleteUserData } from "@/lib/gdpr";
-import { getSecurityHeaders } from "@/lib/security";
+import { getSecurityHeaders, verifyStateChangingRequest } from "@/lib/security";
 
 type DeleteRequestBody = {
   confirm?: boolean;
@@ -11,6 +11,16 @@ type DeleteRequestBody = {
 
 export async function DELETE(request: NextRequest) {
   try {
+    if (!(await verifyStateChangingRequest(request))) {
+      return NextResponse.json(
+        { error: "Richiesta non valida" },
+        {
+          status: 403,
+          headers: getSecurityHeaders(),
+        }
+      );
+    }
+
     const session = await getSession();
     if (!session?.userId) {
       return NextResponse.json(
@@ -39,10 +49,10 @@ export async function DELETE(request: NextRequest) {
     return NextResponse.json(result, {
       headers: getSecurityHeaders(),
     });
-  } catch (error) {
+  } catch {
     return NextResponse.json(
       {
-        error: error instanceof Error ? error.message : "Eliminazione dati non riuscita",
+        error: "Eliminazione dati non riuscita",
       },
       {
         status: 500,

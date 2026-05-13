@@ -1,6 +1,7 @@
 import { detectConflicts, parseICal, type ICalEventData } from "@/lib/ical";
 import { jsonError, requireApiSession } from "@/lib/api-auth";
 import { prisma } from "@/lib/prisma";
+import { verifyStateChangingRequest } from "@/lib/security";
 
 function mapLocalBookingEvents(bookings: Array<{
   id: string;
@@ -24,6 +25,10 @@ export async function POST(request: Request) {
   }
 
   try {
+    if (!(await verifyStateChangingRequest(request))) {
+      return jsonError("Richiesta non valida", 403);
+    }
+
     const body = await request.json() as { feedId?: string };
     if (!body.feedId) {
       return jsonError("feedId obbligatorio", 400);

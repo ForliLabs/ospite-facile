@@ -1,4 +1,4 @@
-import { getSession } from "@/lib/auth";
+import { requireAuth } from "@/lib/auth";
 import { calculatePortfolioSummary, getRevenueTimeSeries, generateRevenueForecast } from "@/lib/revenue-analytics";
 import { StatCard } from "@/components/dashboard";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -22,14 +22,13 @@ function formatPeriod(period: string): string {
 }
 
 export default async function AnalyticsDashboardPage() {
-  const session = await getSession();
-  const userId = session?.userId ?? "";
+  const session = await requireAuth();
   const period = getCurrentPeriod();
 
   const [summary, timeSeries, forecast] = await Promise.all([
-    calculatePortfolioSummary(userId, period),
-    getRevenueTimeSeries(userId, 6),
-    generateRevenueForecast(userId, 3),
+    calculatePortfolioSummary(session.userId, period),
+    getRevenueTimeSeries(session.userId, 6),
+    generateRevenueForecast(session.userId, 3),
   ]);
 
   const profitMargin = summary.totalRevenue > 0

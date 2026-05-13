@@ -231,11 +231,12 @@ export class NotificationService {
     }
   }
 
-  async markAsRead(notificationId: string): Promise<boolean> {
+  async markAsRead(userId: string, notificationId: string): Promise<boolean> {
     try {
       const result = await prisma.notification.updateMany({
         where: {
           id: notificationId,
+          userId,
           title: { not: PREFERENCE_RECORD_TITLE },
         },
         data: {

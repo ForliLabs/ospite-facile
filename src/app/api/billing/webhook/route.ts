@@ -10,8 +10,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json(result);
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Errore nella gestione del webhook";
     const status = error instanceof StripeServiceError ? error.statusCode : 500;
-    return NextResponse.json({ error: message }, { status });
+    return NextResponse.json({ error: "Errore nella gestione del webhook" }, { status });
   }
 }

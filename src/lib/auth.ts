@@ -6,6 +6,7 @@
  * plan-tier feature gating.
  */
 
+import { timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
@@ -49,6 +50,18 @@ function legacyHashPassword(password: string): string {
     hash = ((hash << 5) - hash + byte) | 0;
   }
   return Math.abs(hash).toString(36);
+}
+
+function verifyLegacyPasswordHash(password: string, hash: string) {
+  const computedHash = legacyHashPassword(password);
+  const expected = Buffer.from(hash, "utf8");
+  const actual = Buffer.from(computedHash, "utf8");
+
+  if (expected.byteLength !== actual.byteLength) {
+    return false;
+  }
+
+  return timingSafeEqual(expected, actual);
 }
 
 function toSessionData(user: AuthUser, expiresAt: Date): SessionData {
@@ -173,7 +186,7 @@ export async function verifyPassword(password: string, hash: string): Promise<bo
     return secureVerifyPassword(password, hash);
   }
 
-  return legacyHashPassword(password) === hash;
+  return verifyLegacyPasswordHash(password, hash);
 }
 
 export function isLegacyPasswordHash(hash: string | null | undefined) {

@@ -27,10 +27,10 @@ export async function GET(request: NextRequest) {
         "Content-Disposition": `attachment; filename="gdpr-export-${session.userId}.json"`,
       },
     });
-  } catch (error) {
+  } catch {
     return NextResponse.json(
       {
-        error: error instanceof Error ? error.message : "Esportazione dati non riuscita",
+        error: "Esportazione dati non riuscita",
       },
       {
         status: 500,

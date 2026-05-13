@@ -6,6 +6,7 @@ import {
   getWebhookDeliveries,
   type WebhookEventType,
 } from "@/lib/api-gateway";
+import { verifyStateChangingRequest } from "@/lib/security";
 
 export async function GET(request: Request) {
   try {
@@ -18,7 +19,7 @@ export async function GET(request: Request) {
     const webhookId = searchParams.get("webhookId");
 
     if (webhookId) {
-      const deliveries = await getWebhookDeliveries(webhookId);
+      const deliveries = await getWebhookDeliveries(webhookId, 20, session.userId);
       return Response.json({ deliveries });
     }
 
@@ -30,6 +31,10 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
+    if (!(await verifyStateChangingRequest(request))) {
+      return Response.json({ error: "Richiesta non valida" }, { status: 403 });
+    }
+
     const session = await getSession();
     if (!session) {
       return Response.json({ error: "Non autenticato" }, { status: 401 });
@@ -53,6 +58,10 @@ export async function POST(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
+    if (!(await verifyStateChangingRequest(request))) {
+      return Response.json({ error: "Richiesta non valida" }, { status: 403 });
+    }
+
     const session = await getSession();
     if (!session) {
       return Response.json({ error: "Non autenticato" }, { status: 401 });

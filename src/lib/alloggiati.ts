@@ -342,12 +342,17 @@ export class AlloggiatiClient {
   private readonly config: Required<Pick<AlloggiatiClientConfig, "timeoutMs">> & AlloggiatiClientConfig;
 
   constructor(config: AlloggiatiClientConfig) {
+    const missingRequiredConfig = !config.apiUrl || !config.certificatePath || !config.questuraCode;
+    const explicitTestMode = config.testMode === true;
+
+    if (process.env.NODE_ENV === "production" && missingRequiredConfig && !explicitTestMode) {
+      throw new Error("Configurazione Alloggiati Web incompleta in produzione. Imposta le credenziali reali o abilita esplicitamente ALLOGGIATI_TEST_MODE.");
+    }
+
     this.config = {
       timeoutMs: config.timeoutMs ?? DEFAULT_TIMEOUT_MS,
       ...config,
-      testMode:
-        config.testMode ??
-        (!config.apiUrl || !config.certificatePath || !config.questuraCode),
+      testMode: explicitTestMode || (missingRequiredConfig && process.env.NODE_ENV !== "production"),
     };
   }
 

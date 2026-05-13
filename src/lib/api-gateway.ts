@@ -1,7 +1,7 @@
 // Feature 37: API Gateway & Webhook System
 // Public REST API with key auth, rate limiting, OpenAPI docs, and outgoing webhooks
 
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 
 import { prisma } from '@/lib/prisma';
 
@@ -163,6 +163,14 @@ function mapWebhookSubscriptionRecord(record: PersistedWebhookSubscription): Web
   };
 }
 
+function sanitizeWebhookResponseBody(value: string): string {
+  const redacted = value
+    .replace(/(authorization|api[_-]?key|token|secret)(["'=:\s]+)([^\s",]+)/gi, "$1$2[redacted]")
+    .trim();
+
+  return redacted.length > 500 ? `${redacted.slice(0, 497)}...` : redacted;
+}
+
 function mapWebhookDeliveryRecord(record: PersistedWebhookDelivery): WebhookDelivery {
   const deliveredAt = record.deliveredAt ?? record.createdAt;
   const statusCode = record.statusCode ?? undefined;
@@ -185,34 +193,19 @@ const rateLimitTracker = new Map<string, { count: number; resetAt: number }>();
 
 export async function generateApiKey(userId: string, name: string, permissions: ApiPermission[]): Promise<ApiKey> {
   const key = `of_live_${generateRandomString(32)}`;
-  const fallbackApiKey: ApiKey = {
-    id: `ak_${Date.now()}_${generateRandomString(6)}`,
-    userId,
-    name,
-    key,
-    prefix: key.slice(0, 8),
-    permissions,
-    rateLimit: DEFAULT_RATE_LIMIT,
-    isActive: true,
-    createdAt: new Date().toISOString(),
-  };
 
-  try {
-    const record = await prisma.apiKeyRecord.create({
-      data: {
-        userId,
-        name,
-        keyHash: hashApiKey(key),
-        keyPrefix: key.slice(0, 8),
-        permissions: JSON.stringify(permissions),
-        isActive: true,
-      },
-    });
+  const record = await prisma.apiKeyRecord.create({
+    data: {
+      userId,
+      name,
+      keyHash: hashApiKey(key),
+      keyPrefix: key.slice(0, 8),
+      permissions: JSON.stringify(permissions),
+      isActive: true,
+    },
+  });
 
-    return mapApiKeyRecord(record, key);
-  } catch {
-    return fallbackApiKey;
-  }
+  return mapApiKeyRecord(record, key);
 }
 
 export async function validateApiKey(key: string): Promise<ApiKey | null> {
@@ -313,40 +306,27 @@ export async function createWebhookSubscription(
   url: string,
   events: WebhookEventType[]
 ): Promise<WebhookSubscription> {
-  const fallbackSubscription: WebhookSubscription = {
-    id: `wh_${Date.now()}_${generateRandomString(6)}`,
-    userId,
-    url,
-    events,
-    secret: `whsec_${generateRandomString(24)}`,
-    isActive: true,
-    failureCount: 0,
-    createdAt: new Date().toISOString(),
-  };
+  const secret = `whsec_${generateRandomString(24)}`;
 
-  try {
-    const record = await prisma.webhookSubscription.create({
-      data: {
-        userId,
-        url,
-        events: JSON.stringify(events),
-        secret: fallbackSubscription.secret,
-        isActive: true,
-        failCount: 0,
+  const record = await prisma.webhookSubscription.create({
+    data: {
+      userId,
+      url,
+      events: JSON.stringify(events),
+      secret,
+      isActive: true,
+      failCount: 0,
+    },
+    include: {
+      deliveries: {
+        orderBy: { deliveredAt: 'desc' },
+        take: 1,
+        select: { deliveredAt: true },
       },
-      include: {
-        deliveries: {
-          orderBy: { deliveredAt: 'desc' },
-          take: 1,
-          select: { deliveredAt: true },
-        },
-      },
-    });
+    },
+  });
 
-    return mapWebhookSubscriptionRecord(record);
-  } catch {
-    return fallbackSubscription;
-  }
+  return mapWebhookSubscriptionRecord(record);
 }
 
 export async function getUserWebhooks(userId: string): Promise<WebhookSubscription[]> {
@@ -438,7 +418,7 @@ export async function deliverWebhook(
 
         statusCode = response.status;
         success = response.ok;
-        responseBody = await response.text().catch(() => '');
+        responseBody = sanitizeWebhookResponseBody(await response.text().catch(() => ''));
         deliveredAt = new Date();
 
         if (!response.ok) {
@@ -449,7 +429,7 @@ export async function deliverWebhook(
         }
       } catch (error) {
         success = false;
-        responseBody = error instanceof Error ? error.message : 'Delivery failed';
+        responseBody = sanitizeWebhookResponseBody(error instanceof Error ? error.message : 'Delivery failed');
         deliveredAt = new Date();
         nextFailureCount += 1;
         shouldRemainActive = nextFailureCount < 10;
@@ -490,10 +470,17 @@ export async function deliverWebhook(
   }
 }
 
-export async function getWebhookDeliveries(subscriptionId: string, limit: number = 20): Promise<WebhookDelivery[]> {
+export async function getWebhookDeliveries(
+  subscriptionId: string,
+  limit: number = 20,
+  userId?: string
+): Promise<WebhookDelivery[]> {
   try {
     const records = await prisma.webhookDelivery.findMany({
-      where: { subscriptionId },
+      where: {
+        subscriptionId,
+        ...(userId ? { subscription: { userId } } : {}),
+      },
       orderBy: [{ deliveredAt: 'desc' }, { createdAt: 'desc' }],
       take: limit,
     });
@@ -521,10 +508,13 @@ async function signWebhookPayload(payload: string, secret: string): Promise<stri
 
 function generateRandomString(length: number): string {
   const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+  const bytes = randomBytes(length);
   let result = '';
+
   for (let i = 0; i < length; i++) {
-    result += chars[Math.floor(Math.random() * chars.length)];
+    result += chars[bytes[i] % chars.length];
   }
+
   return result;
 }
 

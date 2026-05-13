@@ -19,12 +19,12 @@ export async function GET(request: NextRequest) {
     });
 
     if (!user) {
-      return NextResponse.json(await getDashboardOverview(""));
+      return NextResponse.json({ error: "Utente non trovato" }, { status: 404 });
     }
 
     const overview = await getDashboardOverview(user.id);
     return NextResponse.json(overview);
   } catch {
-    return NextResponse.json(await getDashboardOverview(""), { status: 500 });
+    return NextResponse.json({ error: "Errore interno" }, { status: 500 });
   }
 }

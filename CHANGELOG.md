@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [Iteration 3] - 2026-05-15
+### Added
+- Added security-focused tests covering CSRF validation, rate limiting, legacy auth compatibility, and notification ownership scoping.
+
+### Improved
+- Hardened authenticated mutation endpoints with same-origin or CSRF validation and rate limiting on login and registration.
+- Scoped notification read mutations to the current user, sanitized sensitive API errors, and tightened public health-check exposure.
+
 ## [Iteration 2] - 2026-05-15
 ### Added
 - Added a keyboard-first dashboard command palette with quick navigation across the rental operations workspace.

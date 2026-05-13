@@ -1,5 +1,6 @@
 import { getSession } from "@/lib/auth";
 import { notificationService } from "@/lib/notifications";
+import { verifyStateChangingRequest } from "@/lib/security";
 
 export async function GET(request: Request) {
   try {
@@ -48,10 +49,14 @@ export async function PATCH(request: Request) {
       return Response.json({ error: "Non autenticato" }, { status: 401 });
     }
 
+    if (!(await verifyStateChangingRequest(request))) {
+      return Response.json({ error: "Richiesta non valida" }, { status: 403 });
+    }
+
     const { action, notificationId, category, preference } = await request.json();
 
     if (action === "mark_read" && notificationId) {
-      const success = await notificationService.markAsRead(notificationId);
+      const success = await notificationService.markAsRead(session.userId, notificationId);
       return Response.json({ success });
     }
 
