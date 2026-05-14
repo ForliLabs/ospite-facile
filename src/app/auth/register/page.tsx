@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
 import { FormField } from "@/components/ui";
+import { PasswordInput } from "@/components/ui/password-input";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { useToast } from "@/components/ui/toast";
 
 export default function RegisterPage() {
@@ -94,9 +96,8 @@ export default function RegisterPage() {
             autoComplete="email"
           />
 
-          <FormField
+          <PasswordInput
             label="Password"
-            type="password"
             value={password}
             onChange={(event) => setPassword(event.target.value)}
             placeholder="Almeno 8 caratteri"
@@ -106,9 +107,8 @@ export default function RegisterPage() {
             hint="Usa una password lunga almeno 8 caratteri."
           />
 
-          <FormField
+          <PasswordInput
             label="Conferma password"
-            type="password"
             value={confirmPassword}
             onChange={(event) => setConfirmPassword(event.target.value)}
             placeholder="Ripeti la password"
@@ -118,13 +118,9 @@ export default function RegisterPage() {
             error={confirmPassword && confirmPassword !== password ? "Le password non coincidono." : undefined}
           />
 
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full rounded-2xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-          >
-            {loading ? "Registrazione..." : "Crea account"}
-          </button>
+          <SubmitButton loading={loading} loadingText="Registrazione in corso…">
+            Crea account
+          </SubmitButton>
         </form>
 
         <div className="mt-6 text-center text-sm text-slate-500">

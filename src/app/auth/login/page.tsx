@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
 import { FormField } from "@/components/ui";
+import { PasswordInput } from "@/components/ui/password-input";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { useToast } from "@/components/ui/toast";
 
 export default function LoginPage() {
@@ -73,9 +75,8 @@ export default function LoginPage() {
             hint="Usa l'indirizzo email associato al tuo account host o property manager."
           />
 
-          <FormField
+          <PasswordInput
             label="Password"
-            type="password"
             value={password}
             onChange={(event) => setPassword(event.target.value)}
             placeholder="Inserisci la tua password"
@@ -83,13 +84,18 @@ export default function LoginPage() {
             autoComplete="current-password"
           />
 
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full rounded-2xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-          >
-            {loading ? "Accesso..." : "Accedi"}
-          </button>
+          <div className="flex justify-end">
+            <Link
+              href="/auth/forgot-password"
+              className="text-xs font-medium text-indigo-600 hover:text-indigo-700 transition-colors"
+            >
+              Password dimenticata?
+            </Link>
+          </div>
+
+          <SubmitButton loading={loading} loadingText="Accesso in corso…">
+            Accedi
+          </SubmitButton>
         </form>
 
         <div className="mt-6 text-center text-sm text-slate-500">
