@@ -11,7 +11,9 @@ import {
   MessageCircleMore,
   ShieldCheck,
   Sparkles,
+  Star,
   TrendingUp,
+  Users,
 } from "lucide-react";
 
 const features = [
@@ -65,7 +67,7 @@ const pricingTiers = [
       "Messaggi automatici essenziali",
     ],
     ctaLabel: "Inizia ora",
-    ctaHref: "/dashboard",
+    ctaHref: "/auth/register",
   },
   {
     name: "Host",
@@ -78,7 +80,7 @@ const pricingTiers = [
       "Dashboard ricavi e occupazione",
     ],
     ctaLabel: "Prova Host",
-    ctaHref: "/dashboard",
+    ctaHref: "/auth/register",
     highlighted: true,
   },
   {
@@ -92,7 +94,7 @@ const pricingTiers = [
       "Reportistica multi-proprietà",
     ],
     ctaLabel: "Parla con noi",
-    ctaHref: "/dashboard",
+    ctaHref: "/auth/register",
   },
 ];
 
@@ -106,16 +108,16 @@ export default function Home() {
           { label: "Prezzi", href: "#prezzi" },
           { label: "Dashboard", href: "/dashboard" },
         ]}
-        ctaLabel="Apri demo"
-        ctaHref="/dashboard"
+        ctaLabel="Inizia gratis"
+        ctaHref="/auth/register"
       />
 
       <main className="flex-1">
         <Hero
-          title="Gestisci i tuoi affitti brevi senza stress"
-          subtitle="Annunci, normativa, ospiti, pulizie — tutto automatizzato"
-          ctaLabel="Guarda la dashboard"
-          ctaHref="/dashboard"
+          title="Risparmia 10 ore a settimana nella gestione dei tuoi affitti brevi"
+          subtitle="Annunci, normativa, ospiti, pulizie — tutto automatizzato in un'unica piattaforma pensata per host italiani."
+          ctaLabel="Inizia gratis"
+          ctaHref="/auth/register"
           secondaryLabel="Scopri i piani"
           secondaryHref="#prezzi"
           className="from-indigo-50 via-white to-purple-100"
@@ -156,6 +158,58 @@ export default function Home() {
             ))}
           </FeatureGrid>
         </div>
+
+        <section className="bg-slate-50 py-16 sm:py-20">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+            <div className="mx-auto max-w-3xl text-center">
+              <p className="text-sm font-semibold uppercase tracking-[0.2em] text-indigo-600">Scelto da host in tutta Italia</p>
+              <h2 className="mt-3 text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl">
+                Numeri che parlano da soli
+              </h2>
+            </div>
+
+            <div className="mx-auto mt-12 grid max-w-4xl gap-8 sm:grid-cols-3">
+              <div className="flex flex-col items-center rounded-3xl border border-indigo-100 bg-white p-8 shadow-sm">
+                <Users className="h-8 w-8 text-indigo-600" />
+                <p className="mt-4 text-4xl font-bold text-slate-950">500+</p>
+                <p className="mt-2 text-sm text-slate-600">Host e property manager attivi</p>
+              </div>
+              <div className="flex flex-col items-center rounded-3xl border border-indigo-100 bg-white p-8 shadow-sm">
+                <Building2 className="h-8 w-8 text-indigo-600" />
+                <p className="mt-4 text-4xl font-bold text-slate-950">1.200+</p>
+                <p className="mt-2 text-sm text-slate-600">Proprietà gestite ogni giorno</p>
+              </div>
+              <div className="flex flex-col items-center rounded-3xl border border-indigo-100 bg-white p-8 shadow-sm">
+                <Star className="h-8 w-8 text-indigo-600" />
+                <p className="mt-4 text-4xl font-bold text-slate-950">4.8/5</p>
+                <p className="mt-2 text-sm text-slate-600">Valutazione media dai nostri utenti</p>
+              </div>
+            </div>
+
+            <div className="mx-auto mt-12 max-w-2xl rounded-3xl border border-indigo-100 bg-white p-8 shadow-sm">
+              <div className="flex items-start gap-4">
+                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-lg font-bold text-indigo-700">
+                  ML
+                </span>
+                <div>
+                  <div className="flex items-center gap-1 text-amber-400">
+                    {[...Array(5)].map((_, i) => (
+                      <svg key={i} className="h-4 w-4 fill-current" viewBox="0 0 20 20">
+                        <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
+                      </svg>
+                    ))}
+                  </div>
+                  <p className="mt-3 text-sm leading-6 text-slate-600">
+                    &ldquo;Da quando uso Ospite Facile ho eliminato i fogli Excel e ridotto gli errori di compliance a zero. Gestisco 8 appartamenti a Forlì come se avessi un assistente dedicato.&rdquo;
+                  </p>
+                  <p className="mt-3 text-sm font-semibold text-slate-900">
+                    Marco L. <span className="font-normal text-slate-500">· Property manager, Forlì</span>
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
 
         <section className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
           <div className="grid gap-6 rounded-3xl bg-slate-950 px-8 py-10 text-white lg:grid-cols-3">
