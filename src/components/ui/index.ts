@@ -12,3 +12,6 @@ export { Timeline } from "./timeline";
 export { Skeleton, CardSkeleton, TableSkeleton } from "./loading-skeleton";
 export { ErrorBoundary } from "./error-boundary";
 export { ToastProvider, useToast } from "./toast";
+export { PasswordInput } from "./password-input";
+export { Spinner, SubmitButton } from "./submit-button";
+export { Breadcrumbs, type BreadcrumbItem } from "./breadcrumbs";

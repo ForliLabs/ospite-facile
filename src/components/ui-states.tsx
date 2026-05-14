@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 export function LoadingState({ message = "Caricamento..." }: { message?: string }) {
   return (
     <div className="flex flex-col items-center justify-center py-12">
@@ -15,19 +17,29 @@ export function EmptyState({
   description = "Non ci sono ancora dati da visualizzare.",
   actionLabel,
   onAction,
+  actionHref,
 }: {
   icon?: string;
   title?: string;
   description?: string;
   actionLabel?: string;
   onAction?: () => void;
+  actionHref?: string;
 }) {
   return (
     <div className="flex flex-col items-center justify-center py-12 px-4 text-center">
       <span className="text-4xl mb-3">{icon}</span>
       <h3 className="text-lg font-medium text-gray-900 mb-1">{title}</h3>
       <p className="text-sm text-gray-500 max-w-sm mb-4">{description}</p>
-      {actionLabel && onAction && (
+      {actionLabel && actionHref && (
+        <Link
+          href={actionHref}
+          className="px-4 py-2 bg-indigo-600 text-white text-sm rounded-lg hover:bg-indigo-700 transition-colors"
+        >
+          {actionLabel}
+        </Link>
+      )}
+      {actionLabel && onAction && !actionHref && (
         <button
           onClick={onAction}
           className="px-4 py-2 bg-indigo-600 text-white text-sm rounded-lg hover:bg-indigo-700 transition-colors"
