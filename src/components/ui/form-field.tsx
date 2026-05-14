@@ -87,7 +87,7 @@ export function FormField(props: FormFieldProps) {
         />
       )}
 
-      {error ? <p id={errorId} className="text-xs text-rose-600">{error}</p> : null}
+      {error ? <p id={errorId} role="alert" className="text-xs text-rose-600">{error}</p> : null}
       {hint && !error ? <p id={hintId} className="text-xs text-slate-400">{hint}</p> : null}
     </div>
   );

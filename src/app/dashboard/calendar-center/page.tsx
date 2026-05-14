@@ -145,13 +145,13 @@ export default async function CalendarCenterPage() {
           </section>
 
           {/* Calendar Grid */}
-          <section className="rounded-3xl border border-indigo-100 bg-white shadow-sm overflow-x-auto">
-            <table className="w-full min-w-[800px]">
+          <section className="rounded-3xl border border-indigo-100 bg-white shadow-sm overflow-x-auto" role="region" aria-label="Calendario disponibilità proprietà">
+            <table className="w-full min-w-[800px]" aria-label="Griglia calendario multi-proprietà">
               <thead>
                 <tr className="border-b border-slate-100">
-                  <th className="px-4 py-3 text-left text-sm font-semibold text-slate-700 w-40">Proprietà</th>
+                  <th scope="col" className="px-4 py-3 text-left text-sm font-semibold text-slate-700 w-40">Proprietà</th>
                   {dates.map((date) => (
-                    <th key={date} className="px-1 py-3 text-center text-xs font-medium text-slate-500 min-w-[70px]">
+                    <th key={date} scope="col" className="px-1 py-3 text-center text-xs font-medium text-slate-500 min-w-[70px]">
                       {formatDateShort(date)}
                     </th>
                   ))}
@@ -185,8 +185,8 @@ export default async function CalendarCenterPage() {
                                 {entry.title.split(" ")[0]}
                               </div>
                             ) : (
-                              <div className="mx-auto h-6 w-full max-w-[60px] rounded-md bg-emerald-50 text-[10px] text-emerald-600 flex items-center justify-center">
-                                ✓
+                              <div className="mx-auto h-6 w-full max-w-[60px] rounded-md bg-emerald-50 text-[10px] text-emerald-600 flex items-center justify-center" aria-label="Disponibile">
+                                <span aria-hidden="true">✓</span>
                               </div>
                             )}
                           </td>

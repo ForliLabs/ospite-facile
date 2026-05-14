@@ -154,7 +154,7 @@ export function PropertyForm({ mode, initialData, propertyId }: PropertyFormProp
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
       {serverError && (
-        <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+        <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
           {serverError}
         </div>
       )}
@@ -242,6 +242,7 @@ export function PropertyForm({ mode, initialData, propertyId }: PropertyFormProp
         <button
           type="submit"
           disabled={submitting}
+          aria-busy={submitting}
           className="rounded-full bg-indigo-600 px-6 py-3 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:opacity-50"
         >
           {submitting ? "Salvataggio..." : mode === "edit" ? "Aggiorna proprietà" : "Crea proprietà"}
