@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BookingRequestForm } from "@/components/booking-request-form";
 import { formatCurrency, formatDate } from "@/lib/data";
 import { prisma } from "@/lib/prisma";
+import { Camera } from "lucide-react";
 
 function parseStringArray(value: string) {
   try {
@@ -131,15 +133,39 @@ export default async function BookingSitePage({
             </div>
           </div>
 
-          <div className="rounded-[2rem] border border-white/15 bg-white/10 p-6 backdrop-blur">
-            <p className="text-sm font-medium text-white/80">Hero gallery</p>
-            <div className="mt-4 grid gap-3 sm:grid-cols-2">
-              {gallery.slice(0, 4).map((item) => (
-                <div key={item} className="rounded-2xl border border-white/10 bg-white/10 px-4 py-8 text-sm font-medium text-white">
-                  {item}
+          <div className="rounded-[2rem] border border-white/15 bg-white/10 p-4 backdrop-blur sm:p-6">
+            {gallery.length > 0 ? (
+              <div className="grid gap-2 sm:grid-cols-2">
+                <div className="sm:col-span-2">
+                  <div className="relative aspect-[16/9] overflow-hidden rounded-2xl bg-white/5">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={gallery[0]}
+                      alt={`${bookingSite.heroTitle || bookingSite.property.name} — foto principale`}
+                      className="h-full w-full object-cover"
+                      loading="eager"
+                    />
+                  </div>
                 </div>
-              ))}
-            </div>
+                {gallery.slice(1, 5).map((src, idx) => (
+                  <div key={`${idx}-${src}`} className="relative aspect-[4/3] overflow-hidden rounded-2xl bg-white/5">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={src}
+                      alt={`${bookingSite.heroTitle || bookingSite.property.name} — foto ${idx + 2}`}
+                      className="h-full w-full object-cover"
+                      loading="lazy"
+                    />
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-white/20 px-8 py-16 text-center">
+                <Camera className="h-10 w-10 text-white/40" />
+                <p className="mt-4 text-sm font-medium text-white/60">Galleria fotografica in arrivo</p>
+                <p className="mt-1 text-xs text-white/40">Le foto della proprietà saranno disponibili a breve.</p>
+              </div>
+            )}
           </div>
         </div>
       </section>
@@ -201,7 +227,7 @@ export default async function BookingSitePage({
         </div>
 
         <div className="space-y-8">
-          <section className="rounded-3xl border border-indigo-100 bg-white p-6 shadow-sm">
+          <section id="prenota" className="scroll-mt-20 rounded-3xl border border-indigo-100 bg-white p-6 shadow-sm">
             <h2 className="text-2xl font-semibold text-slate-900">Prenota direttamente</h2>
             <p className="mt-2 text-sm text-slate-500">
               Invia una richiesta senza OTA: risposta rapida, conferma guidata e contatto diretto con il team.
@@ -217,6 +243,12 @@ export default async function BookingSitePage({
               primaryColor={bookingSite.primaryColor}
               contactEmail={bookingSite.contactEmail}
               contactPhone={bookingSite.contactPhone}
+              pricing={{
+                nightlyRate: bookingSite.property.nightlyRate,
+                weekendRate: bookingSite.property.weekendRate,
+                cleaningFee: bookingSite.property.cleaningFee,
+                minNights: bookingSite.property.minNights,
+              }}
             />
           </section>
 
@@ -239,6 +271,27 @@ export default async function BookingSitePage({
           </section>
         </div>
       </div>
+
+      {/* Mobile sticky CTA to jump to booking form */}
+      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-indigo-100 bg-white/95 px-4 py-3 backdrop-blur-md lg:hidden">
+        <div className="flex items-center justify-between gap-4">
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold text-slate-900">
+              da {formatCurrency(bookingSite.property.nightlyRate)}/notte
+            </p>
+            <p className="text-xs text-slate-500">Prenotazione diretta · Nessuna commissione</p>
+          </div>
+          <Link
+            href="#prenota"
+            className="shrink-0 rounded-xl px-5 py-2.5 text-sm font-semibold text-white transition hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            style={{ backgroundColor: bookingSite.primaryColor }}
+          >
+            Prenota ora
+          </Link>
+        </div>
+      </div>
+      {/* Bottom spacer for mobile sticky CTA */}
+      <div className="h-20 lg:hidden" />
     </main>
   );
 }
