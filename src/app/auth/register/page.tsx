@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
 import { FormField } from "@/components/ui";
 import { PasswordInput } from "@/components/ui/password-input";
+import { PasswordStrengthMeter } from "@/components/ui/password-strength-meter";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { useToast } from "@/components/ui/toast";
 
@@ -96,16 +97,19 @@ export default function RegisterPage() {
             autoComplete="email"
           />
 
-          <PasswordInput
-            label="Password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            placeholder="Almeno 8 caratteri"
-            required
-            minLength={8}
-            autoComplete="new-password"
-            hint="Usa una password lunga almeno 8 caratteri."
-          />
+          <div className="space-y-1.5">
+            <PasswordInput
+              label="Password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              placeholder="Almeno 8 caratteri"
+              required
+              minLength={8}
+              autoComplete="new-password"
+              hint={password ? undefined : "Usa una password lunga almeno 8 caratteri."}
+            />
+            <PasswordStrengthMeter password={password} />
+          </div>
 
           <PasswordInput
             label="Conferma password"
