@@ -132,8 +132,17 @@ export default async function DashboardPage() {
                     );
                   })
                 ) : (
-                  <div className="rounded-2xl border border-dashed border-emerald-200 px-4 py-6 text-center text-sm text-slate-500">
-                    Nessuna attività per oggi. Buon riposo!
+                  <div className="rounded-2xl border border-dashed border-emerald-200 px-4 py-6 text-center">
+                    <p className="text-sm font-medium text-slate-700">Giornata libera!</p>
+                    <p className="mt-1 text-sm text-slate-500">Nessuna attività per oggi. Approfitta per aggiornare le tariffe o controllare le recensioni.</p>
+                    <div className="mt-4 flex justify-center gap-3">
+                      <Link href="/dashboard/pricing" className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50">
+                        Gestisci tariffe
+                      </Link>
+                      <Link href="/dashboard/reviews" className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50">
+                        Vedi recensioni
+                      </Link>
+                    </div>
                   </div>
                 )}
                 {todayAgenda.length > 5 && (
@@ -174,8 +183,17 @@ export default async function DashboardPage() {
                 </div>
               </div>
             )) : (
-              <div className="rounded-2xl border border-dashed border-slate-200 px-4 py-6 text-sm text-slate-500">
-                Nessun check-in imminente. Usa l&apos;onboarding per collegare i canali o creare la prima proprietà.
+              <div className="rounded-2xl border border-dashed border-indigo-200 px-4 py-6 text-center">
+                <p className="text-sm font-medium text-slate-700">Nessun check-in imminente</p>
+                <p className="mt-1 text-sm text-slate-500">Crea la tua prima prenotazione o collega un canale per sincronizzare gli arrivi.</p>
+                <div className="mt-4 flex justify-center gap-3">
+                  <Link href="/dashboard/bookings" className="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-indigo-700">
+                    Aggiungi prenotazione
+                  </Link>
+                  <Link href="/dashboard/channels" className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50">
+                    Collega canale
+                  </Link>
+                </div>
               </div>
             )}
           </div>
@@ -202,8 +220,14 @@ export default async function DashboardPage() {
                 </div>
               </div>
             )) : (
-              <div className="rounded-2xl border border-dashed border-slate-200 px-4 py-6 text-sm text-slate-500">
-                Nessun check-out imminente. Le uscite appariranno qui appena il calendario sarà popolato.
+              <div className="rounded-2xl border border-dashed border-purple-200 px-4 py-6 text-center">
+                <p className="text-sm font-medium text-slate-700">Nessun check-out imminente</p>
+                <p className="mt-1 text-sm text-slate-500">Le uscite appariranno qui appena il calendario sarà popolato con soggiorni attivi.</p>
+                <div className="mt-4">
+                  <Link href="/dashboard/calendar-center" className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50">
+                    Vedi calendario
+                  </Link>
+                </div>
               </div>
             )}
           </div>

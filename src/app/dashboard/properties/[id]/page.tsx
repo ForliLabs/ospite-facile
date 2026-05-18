@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { Breadcrumbs } from "@/components/ui/breadcrumbs";
 import { PropertyDeleteButton } from "@/components/property-delete-button";
 import { requireAuth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -190,9 +191,12 @@ export default async function PropertyDetailPage({
   return (
     <div className="space-y-8">
       <div className="flex flex-col gap-3">
-        <Link href="/dashboard/properties" className="text-sm font-medium text-indigo-600 hover:text-indigo-700">
-          ← Torna alle proprietà
-        </Link>
+        <Breadcrumbs
+          items={[
+            { label: "Proprietà", href: "/dashboard/properties" },
+            { label: property.name },
+          ]}
+        />
         <section className="flex flex-col gap-4 rounded-3xl border border-indigo-100 bg-white p-8 shadow-sm lg:flex-row lg:items-start lg:justify-between">
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-indigo-500">
