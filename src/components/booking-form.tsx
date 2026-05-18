@@ -1,9 +1,11 @@
 "use client";
 
 import { FormField } from "@/components/ui/form-field";
+import { DateRangeHint } from "@/components/ui/date-range-hint";
 import { useToast } from "@/components/ui/toast";
+import { useUnsavedChanges } from "@/lib/use-unsaved-changes";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 
 interface BookingFormData {
   propertyId: string;
@@ -59,8 +61,61 @@ export function BookingForm({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
+  const [dirty, setDirty] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  const { confirmDiscard } = useUnsavedChanges(dirty);
+  const [dateRange, setDateRange] = useState({
+    start: initialData?.startDate ?? todayISO(),
+    end: initialData?.endDate ?? "",
+  });
 
   const effectivePropertyId = fixedPropertyId ?? initialData?.propertyId;
+
+  function handleFieldChange() {
+    if (!dirty) setDirty(true);
+  }
+
+  function handleFieldBlur(e: React.FocusEvent<HTMLFormElement>) {
+    const target = e.target as unknown as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+    const fieldName = target.name;
+    if (!fieldName) return;
+
+    const formData = new FormData(formRef.current!);
+    const fullPayload: Record<string, unknown> = {
+      propertyId: fixedPropertyId || formData.get("propertyId"),
+      guestName: formData.get("guestName"),
+      guestEmail: formData.get("guestEmail") || undefined,
+      guestPhone: formData.get("guestPhone") || undefined,
+      startDate: formData.get("startDate"),
+      endDate: formData.get("endDate"),
+      channel: formData.get("channel"),
+      guests: Number(formData.get("guests")) || 0,
+      totalAmount: Number(formData.get("totalAmount")) || 0,
+      notes: formData.get("notes") || "",
+    };
+    const allErrors = validateClient(fullPayload);
+
+    setErrors((prev) => {
+      const next = { ...prev };
+      if (allErrors[fieldName]) {
+        next[fieldName] = allErrors[fieldName];
+      } else {
+        delete next[fieldName];
+      }
+      return next;
+    });
+
+    // Sync dateRange shadow state from DOM truth on blur to keep DateRangeHint accurate
+    if (fieldName === "startDate" || fieldName === "endDate") {
+      const domValue = (formData.get(fieldName) as string) ?? "";
+      setDateRange((prev) => ({ ...prev, [fieldName === "startDate" ? "start" : "end"]: domValue }));
+    }
+  }
+
+  function handleCancel() {
+    if (!confirmDiscard()) return;
+    router.back();
+  }
 
   function validateClient(payload: Record<string, unknown>): Record<string, string> {
     const fieldErrors: Record<string, string> = {};
@@ -155,6 +210,7 @@ export function BookingForm({
         variant: "success",
       });
 
+      setDirty(false);
       const destination = returnTo ?? "/dashboard/bookings";
       router.push(destination);
       router.refresh();
@@ -166,7 +222,7 @@ export function BookingForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6">
+    <form ref={formRef} onSubmit={handleSubmit} onChange={handleFieldChange} onBlur={handleFieldBlur} className="space-y-6">
       {serverError && (
         <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
           {serverError}
@@ -234,6 +290,9 @@ export function BookingForm({
           required
           defaultValue={initialData?.startDate ?? todayISO()}
           error={errors.startDate}
+          onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+            setDateRange((prev) => ({ ...prev, start: e.target.value }))
+          }
         />
         <FormField
           label="Check-out"
@@ -242,6 +301,13 @@ export function BookingForm({
           required
           defaultValue={initialData?.endDate}
           error={errors.endDate}
+          onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+            setDateRange((prev) => ({ ...prev, end: e.target.value }))
+          }
+        />
+        <DateRangeHint
+          startDate={dateRange.start}
+          endDate={dateRange.end}
         />
       </div>
 
@@ -293,7 +359,7 @@ export function BookingForm({
         </button>
         <button
           type="button"
-          onClick={() => router.back()}
+          onClick={handleCancel}
           className="rounded-full border border-slate-200 px-6 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
         >
           Annulla

@@ -2,6 +2,7 @@
 
 import { FormField } from "@/components/ui";
 import { useToast } from "@/components/ui/toast";
+import { useUnsavedChanges } from "@/lib/use-unsaved-changes";
 import {
   ONBOARDING_STEPS,
   ROMAGNA_DEFAULTS,
@@ -88,7 +89,12 @@ export default function OnboardingPage() {
   const [importUrl, setImportUrl] = useState("");
   const [importLoading, setImportLoading] = useState(false);
   const [stepError, setStepError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const { pushToast } = useToast();
+
+  // Protect against accidental navigation when the user has made progress
+  const hasProgress = state.completedSteps.length > 0 || state.currentStep !== "welcome";
+  useUnsavedChanges(hasProgress && state.currentStep !== "review_launch");
 
   const currentStepConfig = ONBOARDING_STEPS.find((step) => step.id === state.currentStep)!;
   const completion = getCompletionPercentage(state);
@@ -99,6 +105,7 @@ export default function OnboardingPage() {
 
   const goToStep = (step: OnboardingStep) => {
     setStepError(null);
+    setFieldErrors({});
     setState((prev) => ({ ...prev, currentStep: step, lastUpdatedAt: new Date().toISOString() }));
   };
 
@@ -227,6 +234,40 @@ export default function OnboardingPage() {
       propertyData: { ...prev.propertyData, [field]: value },
       lastUpdatedAt: new Date().toISOString(),
     }));
+    // Clear field error on change
+    setFieldErrors((prev) => {
+      if (!prev[field]) return prev;
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+  };
+
+  const validatePropertyField = (field: string) => {
+    const data = state.propertyData;
+    let error: string | undefined;
+    switch (field) {
+      case "name":
+        if (!data.name || !data.name.trim()) error = "Il nome proprietà è obbligatorio.";
+        else if (data.name.trim().length < 2) error = "Il nome deve avere almeno 2 caratteri.";
+        break;
+      case "address":
+        if (!data.address || !data.address.trim()) error = "L'indirizzo è obbligatorio.";
+        else if (data.address.trim().length < 5) error = "L'indirizzo deve avere almeno 5 caratteri.";
+        break;
+      case "city":
+        if (!data.city || !data.city.trim()) error = "La città è obbligatoria.";
+        break;
+      case "nightlyRate":
+        if (!data.nightlyRate || data.nightlyRate <= 0) error = "Inserisci una tariffa valida.";
+        break;
+    }
+    setFieldErrors((prev) => {
+      if (error) return { ...prev, [field]: error };
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
   };
 
   return (
@@ -349,6 +390,8 @@ export default function OnboardingPage() {
                     label="Nome proprietà"
                     value={state.propertyData.name ?? ""}
                     onChange={(event) => updateProperty("name", event.target.value)}
+                    onBlur={() => validatePropertyField("name")}
+                    error={fieldErrors.name}
                     placeholder="Es. Appartamento Centro Storico"
                     required
                   />
@@ -356,6 +399,8 @@ export default function OnboardingPage() {
                     label="Indirizzo"
                     value={state.propertyData.address ?? ""}
                     onChange={(event) => updateProperty("address", event.target.value)}
+                    onBlur={() => validatePropertyField("address")}
+                    error={fieldErrors.address}
                     placeholder="Via delle Torri 18, Forlì"
                     required
                   />
@@ -363,6 +408,8 @@ export default function OnboardingPage() {
                     label="Città"
                     value={state.propertyData.city ?? ""}
                     onChange={(event) => updateProperty("city", event.target.value)}
+                    onBlur={() => validatePropertyField("city")}
+                    error={fieldErrors.city}
                     placeholder="Forlì"
                     required
                   />
@@ -371,6 +418,8 @@ export default function OnboardingPage() {
                     type="number"
                     value={state.propertyData.nightlyRate ?? ""}
                     onChange={(event) => updateProperty("nightlyRate", Number(event.target.value) || 0)}
+                    onBlur={() => validatePropertyField("nightlyRate")}
+                    error={fieldErrors.nightlyRate}
                     placeholder="85"
                     required
                   />

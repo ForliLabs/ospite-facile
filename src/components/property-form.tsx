@@ -2,8 +2,9 @@
 
 import { FormField } from "@/components/ui/form-field";
 import { useToast } from "@/components/ui/toast";
+import { useUnsavedChanges } from "@/lib/use-unsaved-changes";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 
 interface PropertyFormData {
   name: string;
@@ -80,6 +81,48 @@ export function PropertyForm({ mode, initialData, propertyId }: PropertyFormProp
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
+  const [dirty, setDirty] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  const { confirmDiscard } = useUnsavedChanges(dirty);
+
+  function handleFieldChange() {
+    if (!dirty) setDirty(true);
+  }
+
+  function handleFieldBlur(e: React.FocusEvent<HTMLFormElement>) {
+    const target = e.target as unknown as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+    const fieldName = target.name;
+    if (!fieldName) return;
+
+    const formData = new FormData(formRef.current!);
+    const fullPayload: Record<string, unknown> = {
+      name: formData.get("name"),
+      address: formData.get("address"),
+      city: formData.get("city"),
+      province: formData.get("province"),
+      description: formData.get("description") || "",
+      status: formData.get("status") || "libero",
+      nightlyRate: Number(formData.get("nightlyRate")) || 0,
+      minNights: Number(formData.get("minNights")) || 1,
+      cleaningFee: Number(formData.get("cleaningFee")) || 0,
+    };
+    const allErrors = validateClient(fullPayload);
+
+    setErrors((prev) => {
+      const next = { ...prev };
+      if (allErrors[fieldName]) {
+        next[fieldName] = allErrors[fieldName];
+      } else {
+        delete next[fieldName];
+      }
+      return next;
+    });
+  }
+
+  function handleCancel() {
+    if (!confirmDiscard()) return;
+    router.back();
+  }
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -142,6 +185,7 @@ export function PropertyForm({ mode, initialData, propertyId }: PropertyFormProp
         variant: "success",
       });
 
+      setDirty(false);
       router.push("/dashboard/properties");
       router.refresh();
     } catch {
@@ -152,7 +196,7 @@ export function PropertyForm({ mode, initialData, propertyId }: PropertyFormProp
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6">
+    <form ref={formRef} onSubmit={handleSubmit} onChange={handleFieldChange} onBlur={handleFieldBlur} className="space-y-6">
       {serverError && (
         <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
           {serverError}
@@ -249,7 +293,7 @@ export function PropertyForm({ mode, initialData, propertyId }: PropertyFormProp
         </button>
         <button
           type="button"
-          onClick={() => router.back()}
+          onClick={handleCancel}
           className="rounded-full border border-slate-200 px-6 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
         >
           Annulla
