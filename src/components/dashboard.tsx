@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { SafeLink } from "@/components/safe-link";
 import { usePathname, useRouter } from "next/navigation";
 import { ChevronUp, Menu, Search, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -494,7 +495,7 @@ function renderNavItem(
   const label = item.labelKey ? t(item.labelKey) : item.label ?? item.href;
 
   return (
-    <Link
+    <SafeLink
       key={item.href}
       href={item.href}
       onClick={onClick}
@@ -508,7 +509,7 @@ function renderNavItem(
       <span className="h-5 w-5">{item.icon}</span>
       <span className="min-w-0 flex-1 truncate">{label}</span>
       {includeShortcutHint && isActive ? <span className="text-xs text-indigo-500">{t("dashboardShell.active")}</span> : null}
-    </Link>
+    </SafeLink>
   );
 }
 

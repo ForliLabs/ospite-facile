@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useSyncExternalStore, type ReactNode } from "react";
 import { ErrorBoundary } from "@/components/ui/error-boundary";
 import { ToastProvider } from "@/components/ui/toast";
+import { NavigationBlockerProvider } from "@/contexts/navigation-blocker";
 import { I18nProvider } from "@/lib/i18n/client";
 import { DEFAULT_LOCALE, SUPPORTED_LOCALES, type Locale } from "@/lib/i18n";
 
@@ -45,11 +46,13 @@ export function Providers({ children }: { children: ReactNode }) {
 
   return (
     <ErrorBoundary fallback={<ProviderErrorFallback />}>
-      <ToastProvider>
-        <I18nProvider key={initialLocale} initialLocale={initialLocale}>
-          {children}
-        </I18nProvider>
-      </ToastProvider>
+      <NavigationBlockerProvider>
+        <ToastProvider>
+          <I18nProvider key={initialLocale} initialLocale={initialLocale}>
+            {children}
+          </I18nProvider>
+        </ToastProvider>
+      </NavigationBlockerProvider>
     </ErrorBoundary>
   );
 }
