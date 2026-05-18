@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { Minus, Plus } from "lucide-react";
 import { FormField } from "@/components/ui";
+import { DateRangeHint } from "@/components/ui/date-range-hint";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { useToast } from "@/components/ui/toast";
 import { formatCurrency } from "@/lib/format";
@@ -314,6 +315,7 @@ export function BookingRequestForm({ slug, primaryColor, contactEmail, contactPh
           error={errors.checkIn}
           required
           min={new Date().toISOString().slice(0, 10)}
+          hint={pricing && pricing.minNights > 1 ? `Soggiorno minimo: ${pricing.minNights} notti` : undefined}
         />
         <FormField
           label="Check-out"
@@ -323,6 +325,11 @@ export function BookingRequestForm({ slug, primaryColor, contactEmail, contactPh
           error={errors.checkOut}
           required
           min={form.checkIn || new Date().toISOString().slice(0, 10)}
+        />
+        <DateRangeHint
+          startDate={form.checkIn}
+          endDate={form.checkOut}
+          minNights={pricing?.minNights}
         />
       </div>
 
