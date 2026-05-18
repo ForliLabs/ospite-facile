@@ -44,6 +44,28 @@ export default async function DashboardPage() {
         </p>
       </section>
 
+      {!needsSetupGuidance && (
+        <section className="flex flex-wrap items-center gap-2" aria-label="Azioni rapide">
+          <span className="mr-1 text-xs font-semibold uppercase tracking-[0.15em] text-slate-400">Azioni rapide</span>
+          {[
+            { href: "/dashboard/bookings/new", label: "Nuova prenotazione", icon: "📝" },
+            { href: "/dashboard/properties/new", label: "Aggiungi proprietà", icon: "🏠" },
+            { href: "/dashboard/cleaning", label: "Pulizie", icon: "🧹" },
+            { href: "/dashboard/compliance", label: "Compliance", icon: "✅" },
+            { href: "/dashboard/communications", label: "Messaggi", icon: "💬" },
+          ].map((action) => (
+            <Link
+              key={action.href}
+              href={action.href}
+              className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-sm transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700"
+            >
+              <span>{action.icon}</span>
+              {action.label}
+            </Link>
+          ))}
+        </section>
+      )}
+
       <section className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
           <StatCard

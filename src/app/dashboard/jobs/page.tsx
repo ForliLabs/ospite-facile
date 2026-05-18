@@ -2,6 +2,9 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { CardSkeleton, DataTable, StatusBadge, TableSkeleton, type Column } from "@/components/ui";
+import { Breadcrumbs } from "@/components/ui/breadcrumbs";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { useToast } from "@/components/ui/toast";
 import type { JobDefinition, JobEngineStats, ScheduleConfig } from "@/lib/job-engine";
 
 interface JobData {
@@ -116,6 +119,9 @@ function formatStatusLabel(status: string) {
 export default function JobsPage() {
   const [data, setData] = useState<JobData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [confirmStop, setConfirmStop] = useState(false);
+  const [actionLoading, setActionLoading] = useState(false);
+  const { pushToast } = useToast();
 
   const fetchData = useCallback(async () => {
     try {
@@ -138,12 +144,30 @@ export default function JobsPage() {
   }, [fetchData]);
 
   const handleAction = async (action: string, extra: Record<string, unknown> = {}) => {
-    await fetch("/api/jobs", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action, ...extra }),
-    });
-    fetchData();
+    setActionLoading(true);
+    try {
+      const res = await fetch("/api/jobs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action, ...extra }),
+      });
+      if (res.ok) {
+        const labels: Record<string, string> = {
+          start: "Job engine avviato",
+          stop: "Job engine fermato",
+          process_next: "Job processato",
+        };
+        pushToast({ title: labels[action] ?? "Operazione completata", variant: "success" });
+      } else {
+        pushToast({ title: "Operazione fallita", variant: "error" });
+      }
+    } catch {
+      pushToast({ title: "Errore di connessione", variant: "error" });
+    } finally {
+      setActionLoading(false);
+      setConfirmStop(false);
+      fetchData();
+    }
   };
 
   if (loading) {
@@ -195,6 +219,19 @@ export default function JobsPage() {
 
   return (
     <div className="p-6 space-y-8">
+      <Breadcrumbs items={[{ label: "Automazioni", href: "/dashboard/jobs" }, { label: "Job Engine" }]} />
+
+      <ConfirmDialog
+        open={confirmStop}
+        onClose={() => setConfirmStop(false)}
+        onConfirm={() => handleAction("stop")}
+        title="Ferma il Job Engine"
+        description="I job in coda non verranno eseguiti fino al riavvio. I job in esecuzione completeranno il ciclo corrente."
+        confirmLabel="Ferma engine"
+        variant="warning"
+        loading={actionLoading}
+      />
+
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">⚙️ Job Engine</h1>
@@ -202,7 +239,13 @@ export default function JobsPage() {
         </div>
         <div className="flex gap-2">
           <button
-            onClick={() => handleAction(stats?.isRunning ? "stop" : "start")}
+            onClick={() => {
+              if (stats?.isRunning) {
+                setConfirmStop(true);
+              } else {
+                handleAction("start");
+              }
+            }}
             className={`px-4 py-2 rounded-lg text-sm font-medium ${
               stats?.isRunning
                 ? "bg-red-100 text-red-700 hover:bg-red-200"

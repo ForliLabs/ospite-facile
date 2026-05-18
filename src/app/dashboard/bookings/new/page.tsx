@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { requireAuth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { Breadcrumbs } from "@/components/ui/breadcrumbs";
 import { BookingForm } from "@/components/booking-form";
 
 export default async function NewBookingPage({
@@ -23,6 +24,8 @@ export default async function NewBookingPage({
 
   return (
     <div className="space-y-8">
+      <Breadcrumbs items={[{ label: "Prenotazioni", href: "/dashboard/bookings" }, { label: "Nuova prenotazione" }]} />
+
       <section className="rounded-3xl border border-indigo-100 bg-gradient-to-r from-indigo-600 via-indigo-600 to-purple-600 p-8 text-white shadow-lg shadow-indigo-200">
         <p className="text-sm font-semibold uppercase tracking-[0.2em] text-indigo-100">
           Nuova prenotazione

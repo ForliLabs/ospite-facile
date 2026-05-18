@@ -2,6 +2,9 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { DataTable, StatusBadge, TableSkeleton, type Column } from "@/components/ui";
+import { Breadcrumbs } from "@/components/ui/breadcrumbs";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { useToast } from "@/components/ui/toast";
 import type { ApiPermission, WebhookEventType } from "@/lib/api-gateway";
 
 const WEBHOOK_EVENT_DESCRIPTIONS: Record<WebhookEventType, string> = {
@@ -108,6 +111,10 @@ export default function ApiGatewayPage() {
   const [newWebhookUrl, setNewWebhookUrl] = useState("");
   const [newWebhookEvents, setNewWebhookEvents] = useState<WebhookEventType[]>([]);
   const [newKeyValue, setNewKeyValue] = useState<string | null>(null);
+  const [confirmRevoke, setConfirmRevoke] = useState<{ id: string; name: string } | null>(null);
+  const [confirmDeleteWebhook, setConfirmDeleteWebhook] = useState<{ id: string; url: string } | null>(null);
+  const [actionLoading, setActionLoading] = useState(false);
+  const { pushToast } = useToast();
 
   const fetchData = useCallback(async () => {
     try {
@@ -134,36 +141,66 @@ export default function ApiGatewayPage() {
 
   const createKey = async () => {
     if (!newKeyName) return;
-    const res = await fetch("/api/v1/keys", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: newKeyName, permissions: newKeyPerms }),
-    });
-    if (res.ok) {
-      const key = await res.json();
-      setNewKeyValue(key.key);
-      setNewKeyName("");
-      setNewKeyPerms([]);
-      fetchData();
+    try {
+      const res = await fetch("/api/v1/keys", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: newKeyName, permissions: newKeyPerms }),
+      });
+      if (res.ok) {
+        const key = await res.json();
+        setNewKeyValue(key.key);
+        setNewKeyName("");
+        setNewKeyPerms([]);
+        setShowNewKey(false);
+        pushToast({ title: "API key creata", description: "Copia la chiave prima di chiudere il banner.", variant: "success" });
+        fetchData();
+      } else {
+        pushToast({ title: "Creazione fallita", description: "Impossibile creare la API key.", variant: "error" });
+      }
+    } catch {
+      pushToast({ title: "Errore di connessione", variant: "error" });
     }
   };
 
   const revokeKey = async (keyId: string) => {
-    await fetch("/api/v1/keys", {
-      method: "DELETE",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ keyId }),
-    });
-    fetchData();
+    setActionLoading(true);
+    try {
+      const res = await fetch("/api/v1/keys", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ keyId }),
+      });
+      if (res.ok) {
+        pushToast({ title: "API key revocata", description: "La chiave non è più utilizzabile.", variant: "success" });
+      } else {
+        pushToast({ title: "Revoca fallita", variant: "error" });
+      }
+    } catch {
+      pushToast({ title: "Errore di connessione", variant: "error" });
+    } finally {
+      setActionLoading(false);
+      setConfirmRevoke(null);
+      fetchData();
+    }
   };
 
   const createWebhook = async () => {
     if (!newWebhookUrl || !newWebhookEvents.length) return;
-    await fetch("/api/v1/webhooks", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ url: newWebhookUrl, events: newWebhookEvents }),
-    });
+    try {
+      const res = await fetch("/api/v1/webhooks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: newWebhookUrl, events: newWebhookEvents }),
+      });
+      if (res.ok) {
+        pushToast({ title: "Webhook creato", description: "L'endpoint riceverà gli eventi selezionati.", variant: "success" });
+      } else {
+        pushToast({ title: "Creazione fallita", variant: "error" });
+      }
+    } catch {
+      pushToast({ title: "Errore di connessione", variant: "error" });
+    }
     setNewWebhookUrl("");
     setNewWebhookEvents([]);
     setShowNewWebhook(false);
@@ -171,12 +208,25 @@ export default function ApiGatewayPage() {
   };
 
   const removeWebhook = async (webhookId: string) => {
-    await fetch("/api/v1/webhooks", {
-      method: "DELETE",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ webhookId }),
-    });
-    fetchData();
+    setActionLoading(true);
+    try {
+      const res = await fetch("/api/v1/webhooks", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ webhookId }),
+      });
+      if (res.ok) {
+        pushToast({ title: "Webhook eliminato", variant: "success" });
+      } else {
+        pushToast({ title: "Eliminazione fallita", variant: "error" });
+      }
+    } catch {
+      pushToast({ title: "Errore di connessione", variant: "error" });
+    } finally {
+      setActionLoading(false);
+      setConfirmDeleteWebhook(null);
+      fetchData();
+    }
   };
 
   if (loading) {
@@ -203,6 +253,30 @@ export default function ApiGatewayPage() {
 
   return (
     <div className="p-6 space-y-8">
+      <Breadcrumbs items={[{ label: "Integrazioni", href: "/dashboard/integrations" }, { label: "API Gateway" }]} />
+
+      <ConfirmDialog
+        open={!!confirmRevoke}
+        onClose={() => setConfirmRevoke(null)}
+        onConfirm={() => confirmRevoke && revokeKey(confirmRevoke.id)}
+        title="Revoca API key"
+        description={`La chiave "${confirmRevoke?.name ?? ""}" verrà disattivata immediatamente. Le integrazioni che la utilizzano smetteranno di funzionare.`}
+        confirmLabel="Revoca chiave"
+        variant="danger"
+        loading={actionLoading}
+      />
+
+      <ConfirmDialog
+        open={!!confirmDeleteWebhook}
+        onClose={() => setConfirmDeleteWebhook(null)}
+        onConfirm={() => confirmDeleteWebhook && removeWebhook(confirmDeleteWebhook.id)}
+        title="Elimina webhook"
+        description={`L'endpoint "${confirmDeleteWebhook?.url ?? ""}" non riceverà più notifiche. Questa azione è irreversibile.`}
+        confirmLabel="Elimina webhook"
+        variant="danger"
+        loading={actionLoading}
+      />
+
       <div>
         <h1 className="text-2xl font-bold text-gray-900">🔑 API Gateway</h1>
         <p className="text-gray-600 mt-1">
@@ -303,7 +377,7 @@ export default function ApiGatewayPage() {
                     <p className="text-xs text-slate-500 font-mono">{key.prefix}...</p>
                   </div>
                   <button
-                    onClick={() => revokeKey(key.id)}
+                    onClick={() => setConfirmRevoke({ id: key.id, name: key.name })}
                     className="text-xs font-medium text-red-600 hover:text-red-800"
                   >
                     Revoca
@@ -385,7 +459,7 @@ export default function ApiGatewayPage() {
                   <div className="flex items-center gap-2">
                     <StatusBadge label={wh.isActive ? "Attivo" : "Disattivato"} variant={wh.isActive ? "success" : "error"} dot={wh.isActive} />
                     <button
-                      onClick={() => removeWebhook(wh.id)}
+                      onClick={() => setConfirmDeleteWebhook({ id: wh.id, url: wh.url })}
                       className="text-xs text-red-600 hover:text-red-800"
                     >
                       Elimina

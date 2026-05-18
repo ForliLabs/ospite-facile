@@ -2,6 +2,9 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { DataTable, StatusBadge, TableSkeleton, type Column } from "@/components/ui";
+import { Breadcrumbs } from "@/components/ui/breadcrumbs";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { useToast } from "@/components/ui/toast";
 import type {
   SmartLock,
   AccessEvent,
@@ -73,6 +76,9 @@ export default function SmartLocksPage() {
   const [alerts, setAlerts] = useState<LockAlert[]>([]);
   const [loading, setLoading] = useState(true);
   const [showAddLock, setShowAddLock] = useState(false);
+  const [confirmLockAction, setConfirmLockAction] = useState<{ lockId: string; lockName: string; action: string; label: string } | null>(null);
+  const [loadingActions, setLoadingActions] = useState<Set<string>>(new Set());
+  const { pushToast } = useToast();
   const [newLock, setNewLock] = useState({
     propertyId: "",
     provider: "nuki" as LockProvider,
@@ -107,12 +113,36 @@ export default function SmartLocksPage() {
   }, [fetchData]);
 
   const handleAction = async (action: string, params: Record<string, unknown> = {}) => {
-    await fetch("/api/smart-locks", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action, ...params }),
-    });
-    fetchData();
+    const actionKey = `${action}:${(params.lockId as string) ?? (params.alertId as string) ?? ""}`;
+    setLoadingActions((prev) => new Set(prev).add(actionKey));
+    try {
+      const res = await fetch("/api/smart-locks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action, ...params }),
+      });
+      if (res.ok) {
+        const actionLabels: Record<string, string> = {
+          lock: "Serratura bloccata",
+          unlock: "Serratura sbloccata",
+          add_lock: "Serratura aggiunta",
+          acknowledge_alert: "Avviso confermato",
+        };
+        pushToast({ title: actionLabels[action] ?? "Operazione completata", variant: "success" });
+      } else {
+        pushToast({ title: "Operazione fallita", description: "Riprova tra qualche istante.", variant: "error" });
+      }
+    } catch {
+      pushToast({ title: "Errore di connessione", variant: "error" });
+    } finally {
+      setLoadingActions((prev) => {
+        const next = new Set(prev);
+        next.delete(actionKey);
+        return next;
+      });
+      setConfirmLockAction(null);
+      fetchData();
+    }
   };
 
   const addLock = async () => {
@@ -142,6 +172,23 @@ export default function SmartLocksPage() {
 
   return (
     <div className="p-6 space-y-8">
+      <Breadcrumbs items={[{ label: "Integrazioni", href: "/dashboard/integrations" }, { label: "Smart Lock" }]} />
+
+      <ConfirmDialog
+        open={!!confirmLockAction}
+        onClose={() => setConfirmLockAction(null)}
+        onConfirm={() => confirmLockAction && handleAction(confirmLockAction.action, { lockId: confirmLockAction.lockId })}
+        title={`${confirmLockAction?.label ?? "Conferma"} "${confirmLockAction?.lockName ?? ""}"`}
+        description={
+          confirmLockAction?.action === "unlock"
+            ? "Vuoi davvero sbloccare questa serratura? L'accesso fisico sarà immediatamente consentito."
+            : "Vuoi davvero bloccare questa serratura? L'accesso fisico verrà impedito."
+        }
+        confirmLabel={confirmLockAction?.label ? `${confirmLockAction.label} serratura` : "Conferma"}
+        variant="warning"
+        loading={confirmLockAction ? loadingActions.has(`${confirmLockAction.action}:${confirmLockAction.lockId}`) : false}
+      />
+
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">🔐 Smart Lock</h1>
@@ -282,7 +329,14 @@ export default function SmartLocksPage() {
 
                 <div className="flex gap-2">
                   <button
-                    onClick={() => handleAction(lock.status === "locked" ? "unlock" : "lock", { lockId: lock.id })}
+                    onClick={() => {
+                      const action = lock.status === "locked" ? "unlock" : "lock";
+                      if (action === "unlock") {
+                        setConfirmLockAction({ lockId: lock.id, lockName: lock.name, action, label: "Sblocca" });
+                      } else {
+                        handleAction(action, { lockId: lock.id });
+                      }
+                    }}
                     className={`flex-1 px-3 py-1.5 rounded text-xs font-medium ${
                       lock.status === "locked"
                         ? "bg-yellow-100 text-yellow-700 hover:bg-yellow-200"
