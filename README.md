@@ -8,7 +8,7 @@ Ospite Facile automates multi-channel listing sync, Italian regulatory complianc
 [![Next.js 16](https://img.shields.io/badge/Next.js-16.2-black?logo=next.js)](https://nextjs.org)
 [![Prisma 7](https://img.shields.io/badge/Prisma-7.8-2D3748?logo=prisma)](https://www.prisma.io)
 [![i18n IT/EN/DE](https://img.shields.io/badge/i18n-🇮🇹_🇬🇧_🇩🇪-blue)]()
-[![License](https://img.shields.io/badge/license-private-red)]()
+[![Repository](https://img.shields.io/badge/repo-public-brightgreen)](https://github.com/ForliLabs/ospite-facile)
 
 ---
 
@@ -321,4 +321,4 @@ GitHub Actions workflow (`.github/workflows/ci.yml`):
 
 ## 📄 License
 
-Private — All rights reserved.
+Source code is publicly available. No open-source license has been selected yet.
