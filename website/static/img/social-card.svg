@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0f172a"/>
+      <stop offset="1" stop-color="#0e7490"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#2dd4bf"/>
+      <stop offset="1" stop-color="#38bdf8"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="630" fill="url(#bg)"/>
+  <g transform="translate(80,160)">
+    <rect width="96" height="96" rx="20" fill="url(#accent)"/>
+    <path d="M20 70 L48 30 L76 70 V86 H60 V70 H36 V86 H20 Z" fill="white" opacity=".95"/>
+  </g>
+  <text x="200" y="230" font-family="Inter, system-ui, sans-serif" font-size="84" font-weight="800" fill="white">Ospite Facile</text>
+  <text x="200" y="300" font-family="Inter, system-ui, sans-serif" font-size="36" fill="#94a3b8">Italian short-term rental management</text>
+  <text x="200" y="350" font-family="Inter, system-ui, sans-serif" font-size="36" fill="#94a3b8">Compliant. Automated. Calm.</text>
+  <g transform="translate(80,440)" font-family="Inter, system-ui, sans-serif" font-size="22" fill="#e2e8f0">
+    <rect width="240" height="56" rx="14" fill="#0f766e"/>
+    <text x="120" y="36" text-anchor="middle" fill="white">Alloggiati Web</text>
+    <rect x="260" width="200" height="56" rx="14" fill="#0369a1"/>
+    <text x="360" y="36" text-anchor="middle" fill="white">CIN tracking</text>
+    <rect x="480" width="260" height="56" rx="14" fill="#7c3aed"/>
+    <text x="610" y="36" text-anchor="middle" fill="white">Tassa di soggiorno</text>
+    <rect x="760" width="200" height="56" rx="14" fill="#ea580c"/>
+    <text x="860" y="36" text-anchor="middle" fill="white">ISTAT C/59</text>
+  </g>
+</svg>
