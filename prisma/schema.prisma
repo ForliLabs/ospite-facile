@@ -25,13 +25,14 @@ model User {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  properties         Property[]
-  sessions           Session[]
-  accounts           Account[]
-  subscriptions      Subscription[]
-  bookingSites       BookingSite[]
-  communicationRules CommunicationRule[]
-  cleanerProfile     CleanerProfile?
+  properties          Property[]
+  sessions            Session[]
+  accounts            Account[]
+  subscriptions       Subscription[]
+  bookingSites        BookingSite[]
+  communicationRules  CommunicationRule[]
+  cleanerProfile      CleanerProfile?
+  passwordResetTokens PasswordResetToken[]
 }
 
 model Session {
@@ -42,6 +43,19 @@ model Session {
   createdAt DateTime @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model PasswordResetToken {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
 }
 
 model Account {
