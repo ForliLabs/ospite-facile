@@ -1,5 +1,6 @@
-import { prisma } from "@/lib/prisma";
+import { PortalDocumentUploader } from "@/components/portal-document-uploader";
 import { validateGuestPortalToken } from "@/lib/data-service";
+import { prisma } from "@/lib/prisma";
 
 interface PortalPageProps {
   params: Promise<{ token: string }>;
@@ -234,29 +235,23 @@ export default async function GuestPortalPage({ params }: PortalPageProps) {
             </section>
           ) : null}
 
-          {isPreArrival ? (
+          {(isPreArrival || isDuringStay) ? (
             <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
               <h3 className="text-lg font-semibold text-slate-800">📄 Documenti ospiti</h3>
-              <p className="mt-2 text-sm text-slate-500">Per legge italiana i documenti di tutti gli ospiti devono essere verificati entro 24 ore dal check-in.</p>
+              <p className="mt-2 text-sm text-slate-500">
+                Per legge italiana i documenti di tutti gli ospiti devono essere verificati entro 24 ore dal check-in. Puoi caricarli direttamente qui nel portale.
+              </p>
               <div className="mt-4">
-                {documents.length ? (
-                  <div className="space-y-2">
-                    {documents.map((doc) => (
-                      <div key={doc.id} className="flex items-center justify-between rounded-2xl bg-slate-50 px-4 py-3">
-                        <span className="text-sm text-slate-700">{doc.type === "passport" ? "🛂 Passaporto" : "🪪 Carta d'identità"}</span>
-                        <span className={`text-xs font-medium ${doc.status === "verified" ? "text-emerald-600" : doc.status === "rejected" ? "text-rose-600" : "text-amber-600"}`}>
-                          {doc.status === "verified" ? "✅ Verificato" : doc.status === "rejected" ? "❌ Rifiutato" : "⏳ In verifica"}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="rounded-2xl border-2 border-dashed border-slate-200 p-8 text-center">
-                    <span className="text-3xl">📸</span>
-                    <p className="mt-2 text-sm font-medium text-slate-700">Documenti non ancora caricati</p>
-                    <p className="mt-1 text-xs text-slate-500">Contatta l&apos;host per ricevere le istruzioni di invio o assistenza sulla verifica.</p>
-                  </div>
-                )}
+                <PortalDocumentUploader
+                  token={token}
+                  defaultGuestName={booking.guestName}
+                  initialDocuments={documents.map((doc) => ({
+                    id: doc.id,
+                    type: doc.type,
+                    status: doc.status,
+                    createdAt: doc.createdAt.toISOString(),
+                  }))}
+                />
               </div>
             </section>
           ) : null}
