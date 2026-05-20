@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { requireAuth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { BookingForm } from "@/components/booking-form";
+import { BookingPortalCard } from "./booking-portal-card";
 
 export default async function EditBookingPage({
   params,
@@ -66,6 +67,12 @@ export default async function EditBookingPage({
           }}
         />
       </section>
+
+      <BookingPortalCard
+        bookingId={booking.id}
+        guestName={booking.guestName}
+        propertyName={booking.property.name}
+      />
     </div>
   );
 }

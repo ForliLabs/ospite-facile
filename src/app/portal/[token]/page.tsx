@@ -13,6 +13,21 @@ function formatPortalDate(date: Date) {
   });
 }
 
+function formatPortalDateTime(date: Date) {
+  return new Intl.DateTimeFormat("it-IT", {
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(date);
+}
+
+function getAccessCodeStatusLabel(status: string) {
+  if (status === "active") return { label: "Attivo", className: "bg-emerald-100 text-emerald-700" };
+  if (status === "pending") return { label: "In attivazione", className: "bg-amber-100 text-amber-700" };
+  return { label: status, className: "bg-slate-100 text-slate-600" };
+}
+
 export default async function GuestPortalPage({ params }: PortalPageProps) {
   const { token } = await params;
   const portalToken = await validateGuestPortalToken(token).catch(() => null);
@@ -61,6 +76,14 @@ export default async function GuestPortalPage({ params }: PortalPageProps) {
     where: { bookingId: booking.id },
   }).catch(() => []);
 
+  const accessCodes = await prisma.accessCode.findMany({
+    where: {
+      bookingId: booking.id,
+      status: { in: ["active", "pending"] },
+    },
+    orderBy: { startAt: "asc" },
+  }).catch(() => []);
+
   const checkInDate = new Date(booking.startDate);
   const checkOutDate = new Date(booking.endDate);
   const nights = Math.ceil((checkOutDate.getTime() - checkInDate.getTime()) / (1000 * 60 * 60 * 24));
@@ -70,6 +93,7 @@ export default async function GuestPortalPage({ params }: PortalPageProps) {
   const isPostStay = now > checkOutDate;
   const contactEmail = booking.property.bookingSite?.contactEmail || booking.property.user.email;
   const contactPhone = booking.property.bookingSite?.contactPhone || "";
+  const whatsappPhone = contactPhone.replace(/\D/g, "");
   const phaseCards = [
     {
       title: "Prima dell'arrivo",
@@ -169,6 +193,47 @@ export default async function GuestPortalPage({ params }: PortalPageProps) {
             </section>
           ) : null}
 
+          {(isPreArrival || isDuringStay) ? (
+            <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <h3 className="text-lg font-semibold text-slate-800">🔐 Accesso smart lock</h3>
+                  <p className="mt-2 text-sm text-slate-500">
+                    Qui trovi i codici di ingresso già attivati o in attivazione per il tuo soggiorno.
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-4 space-y-3">
+                {accessCodes.length ? (
+                  accessCodes.map((accessCode) => {
+                    const status = getAccessCodeStatusLabel(accessCode.status);
+                    return (
+                      <div key={accessCode.id} className="rounded-2xl border border-slate-100 bg-slate-50 p-4">
+                        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                          <div>
+                            <p className="text-sm font-semibold text-slate-900">Codice ingresso</p>
+                            <p className="mt-2 text-2xl font-bold tracking-[0.25em] text-slate-900">{accessCode.code}</p>
+                            <p className="mt-2 text-xs text-slate-500">
+                              Valido da {formatPortalDateTime(accessCode.startAt)} a {formatPortalDateTime(accessCode.endAt)}
+                            </p>
+                          </div>
+                          <span className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${status.className}`}>
+                            {status.label}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })
+                ) : (
+                  <div className="rounded-2xl border-2 border-dashed border-slate-200 p-6 text-sm text-slate-500">
+                    Nessun codice è ancora disponibile. Se l&apos;host usa una serratura smart, il codice comparirà qui prima dell&apos;arrivo.
+                  </div>
+                )}
+              </div>
+            </section>
+          ) : null}
+
           {isPreArrival ? (
             <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
               <h3 className="text-lg font-semibold text-slate-800">📄 Documenti ospiti</h3>
@@ -234,6 +299,12 @@ export default async function GuestPortalPage({ params }: PortalPageProps) {
                 <a href={`tel:${contactPhone}`} className="flex items-center justify-between rounded-2xl bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700 transition hover:bg-emerald-100">
                   <span>📞 Telefono</span>
                   <span className="pl-3 text-xs text-emerald-600">{contactPhone}</span>
+                </a>
+              ) : null}
+              {whatsappPhone ? (
+                <a href={`https://wa.me/${whatsappPhone}`} className="flex items-center justify-between rounded-2xl bg-teal-50 px-4 py-3 text-sm font-medium text-teal-700 transition hover:bg-teal-100">
+                  <span>💬 WhatsApp</span>
+                  <span className="pl-3 text-xs text-teal-600">Messaggio rapido</span>
                 </a>
               ) : null}
               {!contactEmail && !contactPhone ? (
