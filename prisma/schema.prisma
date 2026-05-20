@@ -32,6 +32,7 @@ model User {
   bookingSites        BookingSite[]
   communicationRules  CommunicationRule[]
   cleanerProfile      CleanerProfile?
+  onboardingSession   OnboardingSession?
   passwordResetTokens PasswordResetToken[]
 }
 
@@ -46,16 +47,30 @@ model Session {
 }
 
 model PasswordResetToken {
-  id        String   @id @default(cuid())
+  id        String    @id @default(cuid())
   userId    String
-  tokenHash String   @unique
+  tokenHash String    @unique
   expiresAt DateTime
   usedAt    DateTime?
-  createdAt DateTime @default(now())
+  createdAt DateTime  @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, expiresAt])
+}
+
+model OnboardingSession {
+  id           String    @id @default(cuid())
+  userId       String    @unique
+  currentStep  String    @default("welcome")
+  skippedSteps String    @default("[]")
+  draftData    String    @default("{}")
+  startedAt    DateTime  @default(now())
+  launchedAt   DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model Account {

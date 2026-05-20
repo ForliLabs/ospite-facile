@@ -1,5 +1,6 @@
 import { getSession } from "@/lib/auth";
 import {
+  getNextStep,
   getOnboardingErrorStatus,
   getOnboardingProgress,
   importFromAirbnbUrl,
@@ -7,10 +8,24 @@ import {
   ONBOARDING_STEPS,
   processOnboardingStep,
   ROMAGNA_DEFAULTS,
+  saveOnboardingDraft,
   type OnboardingStep,
 } from "@/lib/onboarding";
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+
+function parseStep(value: unknown): OnboardingStep | undefined {
+  return typeof value === "string" && ONBOARDING_STEPS.some((step) => step.id === value)
+    ? (value as OnboardingStep)
+    : undefined;
+}
+
+function parseSkippedSteps(value: unknown): OnboardingStep[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  return value
+    .map((entry) => parseStep(entry))
+    .filter((entry): entry is OnboardingStep => Boolean(entry));
+}
 
 export async function GET(request: NextRequest) {
   void request;
@@ -40,7 +55,7 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
+    const body = await request.json().catch(() => ({}));
     const action = typeof body.action === "string" ? body.action : undefined;
 
     if (action === "import_airbnb") {
@@ -62,13 +77,41 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Non autenticato" }, { status: 401 });
     }
 
-    const step = typeof body.step === "string" ? (body.step as OnboardingStep) : undefined;
+    const step = parseStep(body.step);
     if (!step) {
       return NextResponse.json({ error: "step obbligatorio" }, { status: 400 });
     }
 
     const payload = body.data && typeof body.data === "object" ? body.data : body;
+    const skippedSteps = parseSkippedSteps(body.skippedSteps);
+    const resumeStep = parseStep(body.resumeStep);
+
+    if (action === "save_draft") {
+      await saveOnboardingDraft(session.userId, step, payload as Record<string, unknown>, {
+        currentStep: resumeStep ?? step,
+        skippedSteps,
+      });
+      const progress = await getOnboardingProgress(session.userId);
+      return NextResponse.json({ progress, saved: true });
+    }
+
+    if (action === "skip_step") {
+      const nextStep = resumeStep ?? getNextStep(step) ?? step;
+      const nextSkippedSteps = Array.from(new Set([...(skippedSteps ?? []), step]));
+      await saveOnboardingDraft(session.userId, step, payload as Record<string, unknown>, {
+        currentStep: nextStep,
+        skippedSteps: nextSkippedSteps,
+      });
+      const progress = await getOnboardingProgress(session.userId);
+      return NextResponse.json({ progress, skipped: true });
+    }
+
     const result = await processOnboardingStep(session.userId, step, payload as Record<string, unknown>);
+    const nextStep = resumeStep ?? getNextStep(step) ?? step;
+    await saveOnboardingDraft(session.userId, step, payload as Record<string, unknown>, {
+      currentStep: nextStep,
+      skippedSteps: skippedSteps?.filter((skippedStep) => skippedStep !== step),
+    });
     const progress = await getOnboardingProgress(session.userId);
 
     return NextResponse.json({ result, progress });
