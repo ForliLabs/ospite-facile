@@ -179,10 +179,16 @@ Final audit outcome after remediation:
    - Active/pending access codes are shown inside the guest portal.
    - Host contact affordances now include faster phone/WhatsApp access when available.
 
-### [MAJOR — STILL OPEN / DEFERRED]
-7. **Onboarding still over-promises persistence/save-resume** (`#9-14`)
-8. **Guest document upload is still not self-service inside the portal** (`#34`, `#46`)
-9. **Analytics / owner reports / maintenance / inventory remain relatively read-only** (`#29`, `#30`, `#39`, `#41`)
+### [MAJOR — CLOSED IN THIS PASS]
+7. **Onboarding now persists save/resume state honestly** (`#9-14`)
+   - Draft progress, skipped steps, last-saved metadata, and review/launch state now round-trip through the backend onboarding engine.
+   - Resume messaging is aligned with actual persisted state instead of optimistic local-only assumptions.
+8. **Guest document upload is now self-service inside the portal** (`#34`, `#46`)
+   - Guests can upload ID documents directly from the portal, see immediate validation feedback, and track verification status without contacting the host.
+   - Portal uploads now flow through a token-scoped endpoint with protected storage and retention metadata.
+9. **Analytics / owner reports / maintenance / inventory now support real workflows** (`#29`, `#30`, `#39`, `#41`)
+   - Maintenance and inventory moved from sample/read-only views to authenticated, property-scoped action workspaces.
+   - Analytics and owner reports now expose period-aware controls, report/invoice generation, and operational next actions.
 
 ### [MINOR]
 10. **Some platform capabilities stay hidden behind APIs and scattered routes** (`#55`)
@@ -190,7 +196,7 @@ Final audit outcome after remediation:
 
 ### Residual severity summary
 - **Open critical issues on the audited core flows:** none confirmed after this remediation pass.
-- **Open major issues:** onboarding persistence, guest document self-service, deeper workflow depth in some read-heavy workspaces.
+- **Open major issues:** none confirmed after this remediation pass.
 - **Open minor issues:** hidden platform-only capabilities and cross-cutting polish.
 
 ## Phase 4 — Remediation Plan
@@ -203,8 +209,9 @@ Final audit outcome after remediation:
 | Replace forgot-password placeholder with token-backed reset flow | `src/app/auth/*`, `src/app/api/auth/*`, auth helpers | Request route + reset route + dedicated reset page | M | **Done** |
 | Surface portal link generation in dashboard | booking edit flow | Contextual quick action + copy/open link feedback | S | **Done** |
 | Make guest portal more actionable around arrival support/access | `src/app/portal/[token]/page.tsx` | Phase-aware action cards, access-code visibility, stronger contact affordances | S | **Done** |
-| Wire onboarding persistence/save-resume to backend onboarding engine | `src/app/onboarding/page.tsx`, `/api/onboarding`, `src/lib/onboarding.ts` | Step persistence + review_launch + honest resume state | M-L | **Deferred** |
-| Add guest document self-service upload inside portal | `src/app/portal/[token]/*`, document APIs | Secure upload/verification UX | M | **Deferred** |
+| Wire onboarding persistence/save-resume to backend onboarding engine | `src/app/onboarding/page.tsx`, `/api/onboarding`, `src/lib/onboarding.ts` | Step persistence + review_launch + honest resume state | M-L | **Done** |
+| Add guest document self-service upload inside portal | `src/app/portal/[token]/*`, document APIs | Secure upload/verification UX | M | **Done** |
+| Deepen maintenance / inventory / analytics / owner-report workflows | `src/app/dashboard/{maintenance,inventory,analytics,owner-reports}/*`, scoped APIs | Authenticated action panels + report/invoice generation + honest operational states | M-L | **Done** |
 
 ## Phase 5 — Priority Stack Rank
 
@@ -216,10 +223,9 @@ Final audit outcome after remediation:
 5. Guest portal link generation + portal actionability — **completed**
 
 ### Remaining priority stack
-1. Onboarding persistence / resume / review-launch alignment
-2. Guest document self-service upload in portal
-3. Read-only finance/ops workspaces polish (`maintenance`, `inventory`, `analytics`, `owner-reports`)
-4. Platform visibility improvements for hidden API-only capabilities
+1. Platform visibility improvements for hidden API-only capabilities
+2. Cross-cutting empty-state and copy polish on lower-priority pages
+3. Repository-level lint/test baseline cleanup outside this UX remediation scope
 
 ### Top 5 Quick Wins (final)
 
@@ -236,7 +242,7 @@ Final audit outcome after remediation:
 Verified during this pass:
 - `npx prisma generate`
 - `npx prisma db push`
-- `npm run build` ✅
+- `npm run build` after onboarding persistence, ops workflow activation, reporting workflow activation, and portal document upload ✅
 - `npx eslint __tests__/lib/password-reset.test.ts ...changed files... --max-warnings=0` ✅
 - `npx jest __tests__/lib/password-reset.test.ts __tests__/lib/auth.test.ts __tests__/lib/security.test.ts --runInBand` ✅
 
@@ -246,7 +252,6 @@ Repository baseline issues observed but left untouched because unrelated to this
 
 ## Deferred follow-up
 
-- Wire onboarding UI to the existing persistent onboarding backend so save/resume and review-launch are honest.
-- Add guest-side document upload/verification inside the guest portal.
 - Decide whether generated website artifacts should be lint-excluded or cleaned before repo-wide ESLint runs.
 - Stabilize the pre-existing `job-engine` Jest suite independently from this UX work.
+- Consider a dedicated pass to expose remaining API-only capabilities and tighten low-priority empty states.
